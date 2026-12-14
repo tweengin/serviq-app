@@ -29,7 +29,7 @@ const openWorkOrderSchema = z
       (d.vin && normalizeVin(d.vin).length === 17) ||
       (d.plate && normalizePlate(d.plate).length >= 5),
     {
-      message: "Geçerli bir 17 haneli Şase (VIN) veya Plaka giriniz.",
+      message: "Geçerli bir 17 haneli Şase No veya Plaka giriniz.",
     }
   );
 

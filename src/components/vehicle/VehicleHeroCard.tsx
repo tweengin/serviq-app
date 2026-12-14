@@ -40,18 +40,18 @@ export function VehicleHeroCard({
   return (
     <div className="serviq-card overflow-hidden rounded-3xl border border-slate-200/90 bg-white">
       {/* Showroom Studio Backdrop + Verified Pill */}
-      <div className="relative overflow-hidden bg-gradient-to-b from-[#DCEBFF] via-[#EFF5FF] to-white px-5 pt-4 pb-3">
+      <div className="relative overflow-hidden bg-gradient-to-b from-[#E4EEFC] via-[#EEF4FC] to-white px-5 pt-4 pb-3">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-12 right-8 h-44 w-44 rounded-full bg-electric/15 blur-2xl"
+          className="pointer-events-none absolute -top-12 right-8 h-44 w-44 rounded-full bg-electric/12 blur-2xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-2 left-1/2 h-6 w-56 -translate-x-1/2 rounded-full bg-navy/10 blur-md"
+          className="pointer-events-none absolute bottom-3 left-1/2 h-5 w-60 -translate-x-1/2 rounded-full bg-navy/10 blur-md"
         />
 
         <div className="relative flex items-center justify-between gap-2">
-          <span className="rounded-full border border-white/80 bg-white/90 px-3 py-1 text-[11px] font-bold text-slate-muted shadow-xs backdrop-blur-xs">
+          <span className="rounded-full border border-white/80 bg-white/95 px-3 py-1 text-[11px] font-bold text-slate-muted shadow-xs">
             {year} • {visual.bodyLabel}
           </span>
 
@@ -61,11 +61,11 @@ export function VehicleHeroCard({
           </span>
         </div>
 
-        <div className="relative mx-auto mt-2 flex h-44 max-w-sm items-center justify-center sm:h-52">
+        <div className="relative mx-auto mt-1 flex h-48 max-w-sm items-center justify-center sm:h-52">
           <img
             src={visual.imageSrc}
             alt={`${brand} ${model}`}
-            className="h-full w-full object-contain drop-shadow-[0_14px_18px_rgba(16,26,43,0.16)]"
+            className="h-full w-full object-contain [mask-image:radial-gradient(ellipse_78%_76%_at_50%_52%,black_58%,transparent_96%)]"
           />
         </div>
       </div>

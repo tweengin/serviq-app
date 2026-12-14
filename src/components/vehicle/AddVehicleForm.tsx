@@ -113,7 +113,7 @@ export function AddVehicleForm() {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="block text-xs font-bold text-navy">
-            Şase Numarası (17 Hane VIN)
+            Şase Numarası (17 Hane)
           </label>
           <input
             type="text"
@@ -225,7 +225,7 @@ export function AddVehicleForm() {
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-muted">
           <Lock className="h-4 w-4 text-digital-green" />
-          VIN ve plaka AES-256-GCM + HMAC-SHA256 ile korunur.
+          Şase ve plaka AES-256-GCM + HMAC-SHA256 ile korunur.
         </span>
 
         <button

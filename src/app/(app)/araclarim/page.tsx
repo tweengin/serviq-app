@@ -118,7 +118,7 @@ export default async function AraclarimPage() {
                 <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-muted">
                     <Lock className="h-4 w-4 text-digital-green" />
-                    Maskeli Şase (VIN)
+                    Maskeli Şase No
                   </span>
                   <span className="font-mono font-bold text-navy">{maskedVin}</span>
                 </div>
@@ -159,7 +159,7 @@ export default async function AraclarimPage() {
                               {rec.kmWarning && (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
                                   <AlertTriangle className="h-3 w-3" />
-                                  KM_WARNING
+                                  KM Uyarısı
                                 </span>
                               )}
                             </div>

@@ -16,6 +16,14 @@ export interface DirectoryReviewItem {
   createdAt: string;
 }
 
+export interface DirectoryCampaignItem {
+  id: string;
+  title: string;
+  discountBadge: string;
+  description: string | null;
+  validUntil: string | null;
+}
+
 export interface DirectoryServiceCard {
   id: string;
   name: string;
@@ -28,6 +36,7 @@ export interface DirectoryServiceCard {
   avgRating: number | null;
   reviewCount: number;
   insurancePartners: Array<{ code: string; name: string }>;
+  campaigns: DirectoryCampaignItem[];
   reviews: DirectoryReviewItem[];
 }
 
@@ -57,6 +66,11 @@ export async function getDirectoryListing(params: {
         include: {
           insuranceCompany: { select: { code: true, name: true, isActive: true } },
         },
+      },
+      campaigns: {
+        where: { isActive: true },
+        orderBy: { createdAt: "desc" },
+        take: 3,
       },
       reviews: {
         orderBy: { createdAt: "desc" },
@@ -127,6 +141,15 @@ export async function getDirectoryListing(params: {
               code: ip.insuranceCompany.code,
               name: ip.insuranceCompany.name,
             }))
+        : [],
+      campaigns: isPro
+        ? sc.campaigns.map((c) => ({
+            id: c.id,
+            title: c.title,
+            discountBadge: c.discountBadge,
+            description: c.description,
+            validUntil: c.validUntil?.toISOString() ?? null,
+          }))
         : [],
       reviews: isPro
         ? sc.reviews.map((r) => ({

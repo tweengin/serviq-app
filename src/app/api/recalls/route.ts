@@ -216,7 +216,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Araç sahibinin geri çağırma / hatırlatma izni (RECALL_CONTACT) aktif değil.",
+          "Araç sahibinin geri çağırma / hatırlatma izni aktif değil.",
       },
       { status: 403 }
     );

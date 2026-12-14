@@ -176,7 +176,7 @@ export function CameraOcrScanner({
             Kamera / OCR ile Araç Kabul (İş Emri Aç)
           </h2>
           <p className="text-xs font-medium text-slate-muted">
-            Fiziksel QR yok. Plaka veya şase kapıda okutulur; oturum açıldığı an
+            Fiziksel QR yok. Plaka veya şase serviste okutulur; oturum açıldığı an
             ham veri cihazdan silinir.
           </p>
         </div>
@@ -271,7 +271,7 @@ export function CameraOcrScanner({
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-bold text-navy">
-              Şase / VIN (17 Hane — Opsiyonel)
+              Şase No (17 Hane — Opsiyonel)
             </label>
             <input
               type="text"

@@ -79,7 +79,7 @@ export async function POST(request: Request) {
             "tr-TR"
           )} km), önceki doğrulanmış servis kaydından (${previousMaxKm.toLocaleString(
             "tr-TR"
-          )} km) düşük. KM_WARNING bayrağıyla kaydetmek için onaylayın.`,
+          )} km) düşük. KM uyarısı ile kaydetmek için onaylayın.`,
         },
         { status: 409 }
       );

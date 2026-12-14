@@ -133,7 +133,7 @@ export default async function PanelPage() {
               <img
                 src={primaryVisual.imageSrc}
                 alt={`${primaryVehicle.brand} ${primaryVehicle.model}`}
-                className="h-full w-full object-contain drop-shadow-[0_18px_22px_rgba(16,26,43,0.18)]"
+                className="h-full w-full object-contain [mask-image:radial-gradient(ellipse_78%_76%_at_50%_52%,black_58%,transparent_96%)]"
               />
             </div>
           </div>
@@ -357,7 +357,7 @@ export default async function PanelPage() {
                     {rec.kmWarning && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
                         <AlertTriangle className="h-3 w-3" />
-                        KM_WARNING
+                        KM Uyarısı
                       </span>
                     )}
                   </div>

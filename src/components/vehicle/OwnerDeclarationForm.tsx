@@ -165,7 +165,7 @@ export function OwnerDeclarationForm({
             onClick={() => submitDeclaration(true)}
             className="min-h-12 rounded-xl bg-amber-warn px-4 text-xs font-extrabold text-white"
           >
-            KM_WARNING ile Beyanı Kaydet
+            KM Uyarısı ile Beyanı Kaydet
           </button>
         </div>
       )}

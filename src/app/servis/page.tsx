@@ -26,6 +26,7 @@ import { ServiceWorkOrderTerminal } from "@/components/service/ServiceWorkOrderT
 import { ServiceAnalyticsPanel } from "@/components/service/ServiceAnalyticsPanel";
 import { RecallManagerPanel } from "@/components/service/RecallManagerPanel";
 import { ProBenefitsBanner } from "@/components/service/ProBenefitsBanner";
+import { ProGrowthStudioPanel } from "@/components/service/ProGrowthStudioPanel";
 
 const PRO_STATUS_LABELS: Record<ProApprovalStatus, string> = {
   NONE: "Standart (Basic)",
@@ -55,69 +56,119 @@ export default async function ServisPortalPage() {
 
   const isPro = serviceCenter ? isServiceProActive(serviceCenter) : false;
 
-  const [categories, initialSessions, initialReport, recallRows, recallRecords] =
-    await Promise.all([
-      prisma.maintenanceCategory.findMany({
-        where: { isActive: true },
-        orderBy: { sortOrder: "asc" },
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          defaultIntervalKm: true,
-        },
-      }),
-      serviceCenter
-        ? listActiveZeroKnowledgeSessions(serviceCenter)
-        : Promise.resolve([]),
-      serviceCenter
-        ? getAnonymizedServiceReport(serviceCenter, "monthly")
-        : Promise.resolve(null),
-      serviceCenter && isPro
-        ? prisma.recallRequest.findMany({
-            where: { serviceCenterId: serviceCenter.id },
-            orderBy: { createdAt: "desc" },
-            take: 10,
-            select: {
-              id: true,
-              reason: true,
-              channel: true,
-              status: true,
-              sentAt: true,
-              vehicle: { select: { brand: true, model: true, year: true } },
-            },
-          })
-        : Promise.resolve([]),
-      serviceCenter && isPro
-        ? prisma.maintenanceRecord.findMany({
-            where: { serviceCenterId: serviceCenter.id },
-            orderBy: { performedAt: "desc" },
-            take: 25,
-            select: {
-              id: true,
-              title: true,
-              kmAtService: true,
-              performedAt: true,
-              vehicle: {
-                select: {
-                  brand: true,
-                  model: true,
-                  year: true,
-                  consents: {
-                    where: {
-                      serviceCenterId: serviceCenter.id,
-                      scope: ConsentScope.RECALL_CONTACT,
-                      status: ConsentStatus.ACTIVE,
-                    },
-                    take: 1,
-                    select: { id: true },
+  const [
+    categories,
+    initialSessions,
+    initialReport,
+    recallRows,
+    recallRecords,
+    campaigns,
+    messages,
+    reviews,
+    allInsurances,
+    partnerLinks,
+  ] = await Promise.all([
+    prisma.maintenanceCategory.findMany({
+      where: { isActive: true },
+      orderBy: { sortOrder: "asc" },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        defaultIntervalKm: true,
+      },
+    }),
+    serviceCenter
+      ? listActiveZeroKnowledgeSessions(serviceCenter)
+      : Promise.resolve([]),
+    serviceCenter
+      ? getAnonymizedServiceReport(serviceCenter, "monthly")
+      : Promise.resolve(null),
+    serviceCenter && isPro
+      ? prisma.recallRequest.findMany({
+          where: { serviceCenterId: serviceCenter.id },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            reason: true,
+            channel: true,
+            status: true,
+            sentAt: true,
+            vehicle: { select: { brand: true, model: true, year: true } },
+          },
+        })
+      : Promise.resolve([]),
+    serviceCenter && isPro
+      ? prisma.maintenanceRecord.findMany({
+          where: { serviceCenterId: serviceCenter.id },
+          orderBy: { performedAt: "desc" },
+          take: 25,
+          select: {
+            id: true,
+            title: true,
+            kmAtService: true,
+            performedAt: true,
+            vehicle: {
+              select: {
+                brand: true,
+                model: true,
+                year: true,
+                consents: {
+                  where: {
+                    serviceCenterId: serviceCenter.id,
+                    scope: ConsentScope.RECALL_CONTACT,
+                    status: ConsentStatus.ACTIVE,
                   },
+                  take: 1,
+                  select: { id: true },
                 },
               },
             },
-          })
-        : Promise.resolve([]),
-    ]);
+          },
+        })
+      : Promise.resolve([]),
+    serviceCenter && isPro
+      ? prisma.serviceCampaign.findMany({
+          where: { serviceCenterId: serviceCenter.id },
+          orderBy: { createdAt: "desc" },
+        })
+      : Promise.resolve([]),
+    serviceCenter && isPro
+      ? prisma.serviceMessage.findMany({
+          where: { serviceCenterId: serviceCenter.id },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: { sender: { select: { fullName: true } } },
+        })
+      : Promise.resolve([]),
+    serviceCenter && isPro
+      ? prisma.serviceReview.findMany({
+          where: { serviceCenterId: serviceCenter.id },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: { author: { select: { fullName: true } } },
+        })
+      : Promise.resolve([]),
+    prisma.insuranceCompany.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    serviceCenter
+      ? prisma.serviceInsurancePartner.findMany({
+          where: { serviceCenterId: serviceCenter.id },
+          select: { insuranceCompanyId: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const partnerSet = new Set(partnerLinks.map((p) => p.insuranceCompanyId));
+  const maskName = (n: string) => {
+    const parts = n.trim().split(/\s+/);
+    return parts.length <= 1
+      ? parts[0] || "Kullanıcı"
+      : `${parts[0]} ${parts[parts.length - 1][0]}.`;
+  };
 
   const eligibleRecallRecords = recallRecords
     .filter((r) => r.vehicle.consents.length > 0)
@@ -186,7 +237,7 @@ export default async function ServisPortalPage() {
             <div>
               <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-digital-green">
                 <ShieldCheck className="h-4 w-4" />
-                Zero-Knowledge Servis Terminali
+                Güvenli Servis Terminali
               </div>
               <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
                 {serviceCenter ? serviceCenter.name : "Servis İşletmesi"}
@@ -249,6 +300,43 @@ export default async function ServisPortalPage() {
             isProActive={isPro}
             eligibleRecords={eligibleRecallRecords}
             initialRecalls={initialRecalls}
+          />
+        )}
+
+        {/* PRO Growth Studio: Campaigns, Messages, Review Replies & Insurance */}
+        {serviceCenter && (
+          <ProGrowthStudioPanel
+            isProActive={isPro}
+            initialCampaigns={campaigns.map((c) => ({
+              id: c.id,
+              title: c.title,
+              discountBadge: c.discountBadge,
+              description: c.description,
+              validUntil: c.validUntil?.toISOString() ?? null,
+              isActive: c.isActive,
+            }))}
+            initialMessages={messages.map((m) => ({
+              id: m.id,
+              senderLabel: maskName(m.sender.fullName),
+              subject: m.subject,
+              body: m.body,
+              serviceReply: m.serviceReply,
+              createdAt: m.createdAt.toISOString(),
+            }))}
+            initialReviews={reviews.map((r) => ({
+              id: r.id,
+              authorLabel: maskName(r.author.fullName),
+              rating: r.rating,
+              comment: r.comment,
+              serviceReply: r.serviceReply,
+              createdAt: r.createdAt.toISOString(),
+            }))}
+            initialInsurances={allInsurances.map((ins) => ({
+              id: ins.id,
+              name: ins.name,
+              code: ins.code,
+              enabled: partnerSet.has(ins.id),
+            }))}
           />
         )}
       </main>

@@ -66,7 +66,7 @@ export function RecallManagerPanel({
               İzinli Geri Çağırma (PRO Özelliği)
             </h2>
             <p className="text-xs font-medium text-slate-muted">
-              RECALL_CONTACT izni vermiş araç sahiplerine geçmiş işlem kaydı
+              Hatırlatma izni vermiş araç sahiplerine geçmiş işlem kaydı
               üzerinden geri çağırma bildirimi yalnızca PRO pakette açıktır.
             </p>
           </div>
@@ -114,11 +114,11 @@ export function RecallManagerPanel({
         <div className="flex items-center gap-2">
           <BellRing className="h-5 w-5 text-electric" />
           <h2 className="text-lg font-extrabold text-navy">
-            İzinli Geri Çağırma (RecallRequest)
+            İzinli Geri Çağırma
           </h2>
         </div>
         <span className="rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
-          Yalnızca RECALL_CONTACT İzinli Kayıtlar
+          Yalnızca İzinli Müşteriler
         </span>
       </div>
 
@@ -155,7 +155,7 @@ export function RecallManagerPanel({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-navy">
-                İzinli Geçmiş İşlem Kaydı (VIN/Plaka Gizli)
+                İzinli Geçmiş İşlem Kaydı (Şase/Plaka Gizli)
               </label>
               <select
                 value={selectedRecordId}

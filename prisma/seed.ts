@@ -643,6 +643,46 @@ async function main() {
     },
   });
 
+  await prisma.serviceCampaign.upsert({
+    where: { id: "pilot-campaign-1" },
+    update: {
+      serviceCenterId: pilotService.id,
+      title: "Kışlık Periyodik Bakımda %20 İndirim",
+      discountBadge: "%20 İNDİRİM",
+      description:
+        "Motor yağı, filtre seti ve antifriz kontrolü dahil kampanyalı bakım.",
+      validUntil: new Date(Date.now() + 45 * 24 * 60 * 60 * 1000),
+      isActive: true,
+    },
+    create: {
+      id: "pilot-campaign-1",
+      serviceCenterId: pilotService.id,
+      title: "Kışlık Periyodik Bakımda %20 İndirim",
+      discountBadge: "%20 İNDİRİM",
+      description:
+        "Motor yağı, filtre seti ve antifriz kontrolü dahil kampanyalı bakım.",
+      validUntil: new Date(Date.now() + 45 * 24 * 60 * 60 * 1000),
+      isActive: true,
+    },
+  });
+
+  await prisma.serviceMessage.upsert({
+    where: { id: "pilot-msg-1" },
+    update: {
+      serviceCenterId: pilotService.id,
+      senderUserId: sampleOwner.id,
+      subject: "60.000 km Periyodik Bakım",
+      body: "Merhaba, Volkswagen Golf aracım için periyodik bakım randevusu ve ortalama süre bilgisi alabilir miyim?",
+    },
+    create: {
+      id: "pilot-msg-1",
+      serviceCenterId: pilotService.id,
+      senderUserId: sampleOwner.id,
+      subject: "60.000 km Periyodik Bakım",
+      body: "Merhaba, Volkswagen Golf aracım için periyodik bakım randevusu ve ortalama süre bilgisi alabilir miyim?",
+    },
+  });
+
   console.log("SERVIQ seed completed:", {
     insuranceCompanies: TURKEY_INSURANCE_COMPANIES.length,
     maintenanceCategories: MAINTENANCE_CATEGORIES.length,

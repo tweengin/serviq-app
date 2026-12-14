@@ -2,27 +2,31 @@ import React from "react";
 
 interface ServiqLogoProps {
   variant?: "light" | "dark";
+  size?: "md" | "lg";
   showTagline?: boolean;
   className?: string;
 }
 
 export function ServiqLogo({
   variant = "light",
+  size = "md",
   showTagline = false,
   className = "",
 }: ServiqLogoProps) {
   const isDark = variant === "dark";
+  const isLarge = size === "lg";
+  const iconDim = isLarge ? 48 : 40;
 
   return (
-    <div className={`inline-flex items-center gap-3 ${className}`}>
+    <div className={`inline-flex items-center gap-3.5 ${className}`}>
       <svg
-        width="40"
-        height="40"
+        width={iconDim}
+        height={iconDim}
         viewBox="0 0 64 64"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="shrink-0"
+        className="shrink-0 drop-shadow-xs"
       >
         <path
           d="M32 6L54 14.5V31C54 44.5 44.6 54.8 32 59C19.4 54.8 10 44.5 10 31V14.5L32 6Z"
@@ -53,17 +57,17 @@ export function ServiqLogo({
 
       <div className="flex flex-col leading-none">
         <span
-          className={`text-xl font-extrabold tracking-tight ${
-            isDark ? "text-white" : "text-navy"
-          }`}
+          className={`font-extrabold tracking-tight ${
+            isLarge ? "text-2xl" : "text-xl"
+          } ${isDark ? "text-white" : "text-navy"}`}
         >
-          SERV<span className="text-electric">IQ</span>
+          SERV<span className={isDark ? "text-[#5C8DFF]" : "text-electric"}>IQ</span>
         </span>
         {showTagline && (
           <span
-            className={`mt-1 text-[11px] font-medium ${
-              isDark ? "text-slate-300" : "text-slate-muted"
-            }`}
+            className={`mt-1 font-semibold ${
+              isLarge ? "text-xs" : "text-[11px]"
+            } ${isDark ? "text-slate-300" : "text-slate-muted"}`}
           >
             Akıllı Servis, Güvenli Yolculuk
           </span>

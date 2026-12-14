@@ -46,7 +46,7 @@ export function ServiceAnalyticsPanel({
             </h2>
           </div>
           <p className="mt-0.5 text-xs font-medium text-slate-muted">
-            Plaka, şase (VIN) ve müşteri bilgisi içermez; yalnızca marka, model,
+            Plaka, şase ve müşteri bilgisi içermez; yalnızca marka, model,
             işlem ve parça özeti tutulur.
           </p>
         </div>
@@ -179,7 +179,7 @@ export function ServiceAnalyticsPanel({
                     {entry.kmWarning && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
                         <AlertTriangle className="h-3 w-3" />
-                        KM_WARNING
+                        KM Uyarısı
                       </span>
                     )}
                     <span className="text-[11px] font-semibold text-slate-muted">

@@ -191,7 +191,7 @@ export function QuickMaintenanceForm({
               onClick={() => submitRecord(true)}
               className="min-h-12 rounded-xl bg-amber-warn px-4 text-xs font-extrabold text-white"
             >
-              KM_WARNING ile Kaydet ve Oturumu Kapat
+              KM Uyarısı ile Kaydet ve Oturumu Kapat
             </button>
             <button
               type="button"

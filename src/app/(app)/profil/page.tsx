@@ -39,7 +39,7 @@ export default async function ProfilPage() {
           <Shield className="h-5 w-5 shrink-0 text-navy" />
           <p className="text-xs font-semibold text-slate-muted">
             Araç teslim edildiğinde servis iş emri oturumu otomatik kapanır ve
-            ham VIN/plaka paylaşımı sonlanır.
+            ham şase/plaka paylaşımı sonlanır.
           </p>
         </div>
       </div>

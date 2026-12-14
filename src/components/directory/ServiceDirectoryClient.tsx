@@ -7,9 +7,11 @@ import {
   ExternalLink,
   LocateFixed,
   MapPin,
+  Megaphone,
   MessageSquare,
   Phone,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   Star,
@@ -40,6 +42,12 @@ export function ServiceDirectoryClient({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState<string | null>(null);
+
+  const [messageOpenId, setMessageOpenId] = useState<string | null>(null);
+  const [msgSubject, setMsgSubject] = useState("");
+  const [msgBody, setMsgBody] = useState("");
+  const [msgBusy, setMsgBusy] = useState(false);
+  const [msgFeedback, setMsgFeedback] = useState<string | null>(null);
 
   async function fetchDirectory(params: {
     city?: string;
@@ -137,6 +145,33 @@ export function ServiceDirectoryClient({
     }
   }
 
+  async function submitMessage(serviceCenterId: string) {
+    setMsgFeedback(null);
+    setMsgBusy(true);
+    try {
+      const res = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceCenterId,
+          subject: msgSubject,
+          body: msgBody,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsgFeedback(json.error ?? "Mesaj gönderilemedi.");
+        return;
+      }
+      setMsgSubject("");
+      setMsgBody("");
+      setMessageOpenId(null);
+      setMsgFeedback("Mesajınız servise iletildi.");
+    } finally {
+      setMsgBusy(false);
+    }
+  }
+
   function renderProCard(sc: DirectoryServiceCard) {
     return (
       <div
@@ -183,6 +218,35 @@ export function ServiceDirectoryClient({
             </a>
           )}
         </div>
+
+        {/* Active Campaigns */}
+        {sc.campaigns.length > 0 && (
+          <div className="space-y-2">
+            {sc.campaigns.map((camp) => (
+              <div
+                key={camp.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3"
+              >
+                <div className="flex items-start gap-2.5">
+                  <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-amber-warn" />
+                  <div>
+                    <p className="text-sm font-extrabold text-navy">
+                      {camp.title}
+                    </p>
+                    {camp.description && (
+                      <p className="text-xs font-medium text-slate-muted">
+                        {camp.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <span className="rounded-full bg-amber-warn px-3 py-1 text-xs font-extrabold text-white">
+                  {camp.discountBadge}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Partner Insurance Chips */}
         {sc.insurancePartners.length > 0 && (
@@ -235,18 +299,67 @@ export function ServiceDirectoryClient({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="button"
-            onClick={() =>
-              setReviewOpenId(reviewOpenId === sc.id ? null : sc.id)
-            }
+            onClick={() => {
+              setReviewOpenId(reviewOpenId === sc.id ? null : sc.id);
+              setMessageOpenId(null);
+            }}
             className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric"
           >
             <MessageSquare className="h-4 w-4 text-electric" />
             {reviewOpenId === sc.id ? "Vazgeç" : "Yorum Yaz"}
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMessageOpenId(messageOpenId === sc.id ? null : sc.id);
+              setReviewOpenId(null);
+              setMsgFeedback(null);
+            }}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-4 text-xs font-bold text-white transition hover:bg-electric-dark"
+          >
+            <Send className="h-4 w-4" />
+            {messageOpenId === sc.id ? "Vazgeç" : "Servise Mesaj Gönder"}
+          </button>
         </div>
+
+        {messageOpenId === sc.id && (
+          <div className="space-y-3 rounded-2xl border border-electric/30 bg-cloud p-4">
+            <p className="text-xs font-extrabold text-navy">
+              {sc.name} — Doğrudan Mesaj
+            </p>
+            <input
+              type="text"
+              value={msgSubject}
+              onChange={(e) => setMsgSubject(e.target.value)}
+              placeholder="Konu (Örn. 60.000 km bakım fiyat bilgisi)"
+              className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-navy focus:border-electric focus:outline-none"
+            />
+            <textarea
+              rows={2}
+              value={msgBody}
+              onChange={(e) => setMsgBody(e.target.value)}
+              placeholder="Mesajınızı yazın..."
+              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs font-medium text-navy focus:border-electric focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={
+                msgBusy ||
+                msgSubject.trim().length < 3 ||
+                msgBody.trim().length < 5
+              }
+              onClick={() => submitMessage(sc.id)}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-5 text-xs font-extrabold text-white disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+              {msgBusy ? "Gönderiliyor..." : "Mesajı Gönder"}
+            </button>
+          </div>
+        )}
 
         {reviewOpenId === sc.id && (
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-cloud p-4">
@@ -340,6 +453,11 @@ export function ServiceDirectoryClient({
           {reviewFeedback && (
             <span className="text-xs font-bold text-digital-green">
               {reviewFeedback}
+            </span>
+          )}
+          {msgFeedback && (
+            <span className="text-xs font-bold text-digital-green">
+              {msgFeedback}
             </span>
           )}
         </div>

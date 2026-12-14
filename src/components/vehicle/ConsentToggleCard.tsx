@@ -49,7 +49,7 @@ export function ConsentToggleCard({
           </p>
           <p className="text-xs font-medium text-slate-muted">
             {enabled
-              ? "Araç kapıdayken yetkili Pro servisler geçmiş bakım kayıtlarını görebilir."
+              ? "Araç servisteyken yetkili Pro servisler aracın tüm bakım geçmişini görebilir."
               : "Kapalı: Hiçbir servis başka servislerin geçmişini göremez."}
           </p>
         </div>

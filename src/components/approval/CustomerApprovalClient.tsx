@@ -97,7 +97,7 @@ export function CustomerApprovalClient({
           <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs font-bold text-navy">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-warn" />
             <span>
-              KM_WARNING: Girilen kilometre önceki kayıtlardan düşük olduğu için
+              KM Uyarısı: Girilen kilometre önceki kayıtlardan düşük olduğu için
               servis tarafından uyarı bayrağı ile işaretlendi.
             </span>
           </div>
@@ -106,7 +106,7 @@ export function CustomerApprovalClient({
         <div className="mt-5 grid gap-3 rounded-2xl border border-slate-100 bg-cloud p-4 sm:grid-cols-2">
           <div>
             <p className="text-[11px] font-bold uppercase text-slate-muted">
-              Araç Modeli (VIN/Plaka Gizli)
+              Araç Modeli (Şase/Plaka Gizli)
             </p>
             <p className="mt-0.5 text-sm font-extrabold text-navy">
               {initial.vehicleYear} {initial.vehicleBrand} {initial.vehicleModel}
@@ -189,7 +189,7 @@ export function CustomerApprovalClient({
                 Ortak Havuz Geçmiş Paylaşım İzni
               </p>
               <p className="text-xs font-medium text-slate-muted">
-                Yetkili Pro servisler araç kapıdayken bakım geçmişini görsün.
+                Yetkili Pro servisler araç servisteyken bakım geçmişini görsün.
               </p>
             </div>
           </div>

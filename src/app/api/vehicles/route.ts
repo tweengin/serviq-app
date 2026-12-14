@@ -21,7 +21,7 @@ const createVehicleSchema = z.object({
   vin: z
     .string()
     .transform((v) => normalizeVin(v))
-    .refine((v) => v.length === 17, "Şase (VIN) 17 karakter olmalıdır."),
+    .refine((v) => v.length === 17, "Şase numarası 17 karakter olmalıdır."),
   plate: z
     .string()
     .trim()
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
 
     if (duplicate) {
       return NextResponse.json(
-        { error: "Bu şase (VIN) numarasıyla kayıtlı bir araç zaten mevcut." },
+        { error: "Bu şase numarasıyla kayıtlı bir araç zaten mevcut." },
         { status: 409 }
       );
     }

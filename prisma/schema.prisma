@@ -92,6 +92,7 @@ model User {
   oauthAccounts  OAuthAccount[]
   reviews        ServiceReview[]
   auditLogs      AuditLog[]
+  sentMessages   ServiceMessage[]
 }
 
 model ServiceCenter {
@@ -122,6 +123,8 @@ model ServiceCenter {
   plateChangeProposals PlateChangeProposal[]
   insurancePartners    ServiceInsurancePartner[]
   reviews              ServiceReview[]
+  campaigns            ServiceCampaign[]
+  messages             ServiceMessage[]
 
   @@index([city, district])
 }
@@ -391,4 +394,35 @@ model AuditLog {
 
   @@index([action, createdAt])
   @@index([createdAt])
+}
+
+model ServiceCampaign {
+  id              String        @id @default(cuid())
+  serviceCenterId String
+  serviceCenter   ServiceCenter @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  title           String
+  discountBadge   String
+  description     String?
+  validUntil      DateTime?
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([serviceCenterId, isActive])
+}
+
+model ServiceMessage {
+  id              String        @id @default(cuid())
+  serviceCenterId String
+  serviceCenter   ServiceCenter @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  senderUserId    String
+  sender          User          @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+  subject         String
+  body            String
+  serviceReply    String?
+  repliedAt       DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@index([serviceCenterId, createdAt])
+  @@index([senderUserId, createdAt])
 }

@@ -39,7 +39,7 @@ Bu belge, SERVIQ platformunun tüm geliştirme aşamalarında bağlayıcı refer
   - Düz metin VIN veya plaka veritabanına, sunucu loglarına, URL parametrelerine veya istemci `localStorage`/`sessionStorage` alanlarına **asla** yazılmaz.
 - **Sıfır Bilgi (Zero-Knowledge) Servis Erişimi:**
   - Servis ekranlarında ham VIN ve plaka gösterilmez ve servis tarafında kalıcı olarak saklanmaz.
-  - Servis, bir araca yalnızca araç fiilen kapıdayken kamera/OCR ile açılan geçici iş emri oturumu (`WorkOrderSession`) süresince erişebilir.
+  - Servis, bir araca yalnızca araç fiilen servisteyken kamera/OCR ile açılan geçici iş emri oturumu (`WorkOrderSession`) süresince erişebilir.
   - Araç teslim edildiğinde veya süre dolduğunda oturum kapanır ve servisin araç geçmişine erişimi kesilir.
 - **Fiziksel QR Etiket YOKTUR:**
   - Araç üstüne yapıştırılan fiziksel QR etiket veya barkod bulunmaz. Tüm akış kamera/OCR taraması, WhatsApp/SMS doğrulama linki ve uygulama içi dijital ekranlar üzerinden yürür.

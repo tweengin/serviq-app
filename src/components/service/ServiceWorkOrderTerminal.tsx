@@ -85,7 +85,7 @@ export function ServiceWorkOrderTerminal({
       } else {
         setBanner({
           type: "info",
-          text: "Geçici Sıfır Bilgi iş emri oturumu açıldı. Ham VIN ve plaka ekranda gösterilmez.",
+          text: "Geçici Sıfır Bilgi iş emri oturumu açıldı. Ham şase ve plaka ekranda gösterilmez.",
         });
       }
 
@@ -130,7 +130,7 @@ export function ServiceWorkOrderTerminal({
     setBanner({
       type: result.kmWarning ? "warn" : "info",
       text: result.kmWarning
-        ? "Bakım kaydı KM_WARNING bayrağıyla eklendi, geçici iş emri oturumu kapatıldı."
+        ? "Bakım kaydı KM uyarısı ile eklendi, geçici iş emri oturumu kapatıldı."
         : "Bakım kaydı doğrulandı, anonim rapora işlendi ve geçici iş emri oturumu kapatıldı.",
     });
     router.refresh();
@@ -224,10 +224,10 @@ export function ServiceWorkOrderTerminal({
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-navy">
-            Aktif Kapıdaki Araç Oturumları ({sessions.length})
+            Aktif Servisteki Araç Oturumları ({sessions.length})
           </h2>
           <span className="text-xs font-semibold text-slate-muted">
-            Ham VIN / Plaka Gizli
+            Ham Şase / Plaka Gizli
           </span>
         </div>
 
@@ -273,9 +273,9 @@ export function ServiceWorkOrderTerminal({
                   year={s.vehicle.year}
                   bodyType={s.vehicle.bodyType}
                   currentKm={s.vehicle.currentKm}
-                  zeroKnowledgeBadge="Sıfır Bilgi • VIN/Plaka Gizli"
+                  zeroKnowledgeBadge="Sıfır Bilgi • Şase/Plaka Gizli"
                   nextServiceKm={s.vehicle.nextServiceKm}
-                  verifiedLabel="Kapıda Doğrulandı"
+                  verifiedLabel="Serviste Doğrulandı"
                 />
 
                 {/* 60s Quick Maintenance Form */}
@@ -351,7 +351,7 @@ export function ServiceWorkOrderTerminal({
                             {rec.kmWarning && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
                                 <AlertTriangle className="h-3 w-3" />
-                                KM_WARNING
+                                KM Uyarısı
                               </span>
                             )}
                           </div>

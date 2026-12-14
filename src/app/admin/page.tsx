@@ -312,7 +312,7 @@ export default async function AdminPage() {
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-electric/10 px-3 py-1 text-xs font-bold text-electric">
             <ShieldAlert className="h-4 w-4" />
-            PLATFORM_ADMIN
+            Süper Admin
           </span>
           <h1 className="mt-2 text-2xl font-extrabold text-navy">
             SERVIQ Süper Admin Yönetimi
@@ -655,7 +655,7 @@ export default async function AdminPage() {
           <div className="flex items-center gap-2">
             <FileSearch className="h-5 w-5 text-electric" />
             <h2 className="text-lg font-extrabold text-navy">
-              Denetim Logları (AuditLogs)
+              Denetim Kayıtları
             </h2>
           </div>
 
