@@ -1,0 +1,122 @@
+import Link from "next/link";
+import { ConsentScope, ConsentStatus } from "@prisma/client";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { hashSessionToken } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { CustomerApprovalClient } from "@/components/approval/CustomerApprovalClient";
+
+export default async function CustomerApprovalPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = await params;
+  const approvalTokenHash = token.length >= 16 ? hashSessionToken(token) : "";
+
+  const record = approvalTokenHash
+    ? await prisma.maintenanceRecord.findFirst({
+        where: {
+          approvalTokenHash,
+          approvalExpiresAt: { gt: new Date() },
+        },
+        include: {
+          serviceCenter: {
+            select: { id: true, name: true, city: true, district: true },
+          },
+          vehicle: {
+            select: {
+              id: true,
+              brand: true,
+              model: true,
+              year: true,
+              consents: {
+                where: {
+                  scope: {
+                    in: [
+                      ConsentScope.SERVICE_HISTORY_READ,
+                      ConsentScope.RECALL_CONTACT,
+                    ],
+                  },
+                },
+                orderBy: { grantedAt: "desc" },
+              },
+            },
+          },
+        },
+      })
+    : null;
+
+  const historyConsent = record?.vehicle.consents.find(
+    (c) => c.scope === ConsentScope.SERVICE_HISTORY_READ
+  );
+  const recallConsent = record?.vehicle.consents.find(
+    (c) =>
+      c.scope === ConsentScope.RECALL_CONTACT &&
+      c.serviceCenterId === record.serviceCenterId
+  );
+
+  return (
+    <div className="min-h-screen bg-cloud text-navy">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
+          <Link href="/">
+            <ServiqLogo variant="light" />
+          </Link>
+          <Link
+            href="/giris"
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-xs font-bold text-navy hover:border-electric"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Panele Gir
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-2xl px-4 py-8">
+        {!record || !record.serviceCenter ? (
+          <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <AlertTriangle className="mx-auto h-10 w-10 text-amber-warn" />
+            <h1 className="mt-3 text-xl font-extrabold text-navy">
+              Onay Bağlantısı Geçersiz veya Süresi Dolmuş
+            </h1>
+            <p className="mt-1 text-sm font-medium text-slate-muted">
+              Bu dijital onay linkinin 7 günlük geçerlilik süresi dolmuş
+              olabilir. Aracınızın tüm geçmişini görmek için hesabınıza giriş
+              yapın.
+            </p>
+            <Link
+              href="/giris"
+              className="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-electric px-6 text-sm font-bold text-white"
+            >
+              SERVIQ&apos;ya Giriş Yap
+            </Link>
+          </div>
+        ) : (
+          <CustomerApprovalClient
+            token={token}
+            initial={{
+              serviceName: record.serviceCenter.name,
+              serviceLocation: `${record.serviceCenter.district}, ${record.serviceCenter.city}`,
+              vehicleBrand: record.vehicle.brand,
+              vehicleModel: record.vehicle.model,
+              vehicleYear: record.vehicle.year,
+              title: record.title,
+              description: record.description,
+              partsSummary: record.partsSummary,
+              kmAtService: record.kmAtService,
+              kmWarning: record.kmWarning,
+              odometerPhotoUrl: record.odometerPhotoUrl,
+              performedAt: record.performedAt.toISOString(),
+              nextServiceKm: record.nextServiceKm,
+              shareHistoryConsent:
+                historyConsent?.status === ConsentStatus.ACTIVE,
+              recallContactConsent:
+                recallConsent?.status === ConsentStatus.ACTIVE,
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

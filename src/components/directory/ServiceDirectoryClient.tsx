@@ -1,0 +1,488 @@
+"use client";
+
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  CheckCircle2,
+  ExternalLink,
+  LocateFixed,
+  MapPin,
+  MessageSquare,
+  Phone,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Wrench,
+} from "lucide-react";
+import type { DirectoryPayload, DirectoryServiceCard } from "@/lib/directory";
+import type { ExternalPlaceEnterpriseDetails } from "@/lib/google-places";
+
+export function ServiceDirectoryClient({
+  initialData,
+}: {
+  initialData: DirectoryPayload;
+}) {
+  const router = useRouter();
+  const [data, setData] = useState<DirectoryPayload>(initialData);
+  const [city, setCity] = useState("");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [geoNotice, setGeoNotice] = useState<string | null>(null);
+
+  const [placeDetails, setPlaceDetails] = useState<
+    Record<string, ExternalPlaceEnterpriseDetails>
+  >({});
+  const [loadingPlaceId, setLoadingPlaceId] = useState<string | null>(null);
+
+  const [reviewOpenId, setReviewOpenId] = useState<string | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState<string | null>(null);
+
+  async function fetchDirectory(params: {
+    city?: string;
+    q?: string;
+    lat?: number;
+    lng?: number;
+  }) {
+    setLoading(true);
+    try {
+      const sp = new URLSearchParams();
+      if (params.city) sp.set("city", params.city);
+      if (params.q) sp.set("q", params.q);
+      if (params.lat !== undefined && params.lng !== undefined) {
+        sp.set("lat", String(params.lat));
+        sp.set("lng", String(params.lng));
+      }
+      const res = await fetch(`/api/services/nearby?${sp.toString()}`);
+      if (res.ok) {
+        setData((await res.json()) as DirectoryPayload);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    fetchDirectory({ city: city.trim(), q: query.trim() });
+  }
+
+  function handleUseGeolocation() {
+    setGeoNotice(null);
+    if (!navigator.geolocation) {
+      setGeoNotice("Tarayıcınız konum servisini desteklemiyor.");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoNotice("Konumunuza göre yakındaki servisler güncellendi.");
+        fetchDirectory({
+          city: city.trim(),
+          q: query.trim(),
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+      },
+      () => {
+        setGeoNotice("Konum izni alınamadı. İl veya servis adı ile arayabilirsiniz.");
+      },
+      { timeout: 6000 }
+    );
+  }
+
+  async function loadEnterpriseDetails(placeId: string) {
+    if (placeDetails[placeId]) return;
+    setLoadingPlaceId(placeId);
+    try {
+      const res = await fetch(
+        `/api/services/places/${encodeURIComponent(placeId)}`
+      );
+      if (res.ok) {
+        const json = await res.json();
+        setPlaceDetails((prev) => ({ ...prev, [placeId]: json.details }));
+      }
+    } finally {
+      setLoadingPlaceId(null);
+    }
+  }
+
+  async function submitReview(serviceId: string) {
+    setReviewFeedback(null);
+    setReviewBusy(true);
+    try {
+      const res = await fetch(`/api/services/${serviceId}/reviews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rating: reviewRating,
+          comment: reviewComment,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setReviewFeedback(json.error ?? "Yorum eklenemedi.");
+        return;
+      }
+      setReviewComment("");
+      setReviewOpenId(null);
+      setReviewFeedback("Yorumunuz kaydedildi.");
+      await fetchDirectory({ city: city.trim(), q: query.trim() });
+      router.refresh();
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  function renderProCard(sc: DirectoryServiceCard) {
+    return (
+      <div
+        key={sc.id}
+        className="space-y-4 rounded-3xl border-2 border-electric/30 bg-white p-5 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-electric px-3 py-1 text-xs font-extrabold text-white">
+                <Sparkles className="h-3.5 w-3.5" />
+                PRO
+              </span>
+              {sc.isVerified && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />
+                  Doğrulandı
+                </span>
+              )}
+              {sc.avgRating !== null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2.5 py-1 text-xs font-extrabold text-navy">
+                  <Star className="h-3.5 w-3.5 fill-amber-warn text-amber-warn" />
+                  {sc.avgRating} ({sc.reviewCount})
+                </span>
+              )}
+            </div>
+
+            <h3 className="mt-2.5 text-lg font-extrabold text-navy">
+              {sc.name}
+            </h3>
+            <p className="text-xs font-semibold text-slate-muted">
+              {sc.district}, {sc.city}
+              {sc.address ? ` • ${sc.address}` : ""}
+            </p>
+          </div>
+
+          {sc.phone && (
+            <a
+              href={`tel:${sc.phone}`}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric"
+            >
+              <Phone className="h-4 w-4 text-electric" />
+              {sc.phone}
+            </a>
+          )}
+        </div>
+
+        {/* Partner Insurance Chips */}
+        {sc.insurancePartners.length > 0 && (
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-muted">
+              Anlaşmalı Sigorta &amp; Kasko Firmaları
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {sc.insurancePartners.map((ip) => (
+                <span
+                  key={ip.code}
+                  className="rounded-lg border border-slate-200 bg-cloud px-2.5 py-1 text-[11px] font-bold text-navy"
+                >
+                  {ip.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Reviews & Service Replies */}
+        {sc.reviews.length > 0 && (
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <p className="text-xs font-extrabold text-navy">
+              Müşteri Yorumları ({sc.reviewCount})
+            </p>
+            {sc.reviews.slice(0, 3).map((rev) => (
+              <div
+                key={rev.id}
+                className="rounded-2xl border border-slate-100 bg-cloud p-3 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-navy">{rev.authorLabel}</span>
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-warn">
+                    <Star className="h-3 w-3 fill-amber-warn" />
+                    {rev.rating}/5
+                  </span>
+                </div>
+                <p className="mt-1 text-slate-700">{rev.comment}</p>
+                {rev.serviceReply && (
+                  <div className="mt-2 rounded-xl border-l-2 border-electric bg-white px-3 py-2">
+                    <p className="text-[11px] font-bold text-electric">
+                      Servis Yanıtı
+                    </p>
+                    <p className="text-slate-700">{rev.serviceReply}</p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() =>
+              setReviewOpenId(reviewOpenId === sc.id ? null : sc.id)
+            }
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric"
+          >
+            <MessageSquare className="h-4 w-4 text-electric" />
+            {reviewOpenId === sc.id ? "Vazgeç" : "Yorum Yaz"}
+          </button>
+        </div>
+
+        {reviewOpenId === sc.id && (
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-cloud p-4">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-bold text-navy">Puan:</label>
+              <select
+                value={reviewRating}
+                onChange={(e) => setReviewRating(Number(e.target.value))}
+                className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold"
+              >
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {n} Yıldız
+                  </option>
+                ))}
+              </select>
+            </div>
+            <textarea
+              rows={2}
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder="Servis deneyiminizi kısaca paylaşın..."
+              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs font-medium text-navy focus:border-electric focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={reviewBusy || reviewComment.trim().length < 5}
+              onClick={() => submitReview(sc.id)}
+              className="min-h-12 rounded-xl bg-electric px-5 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {reviewBusy ? "Gönderiliyor..." : "Yorumu Yayınla"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Search & Geolocation Bar */}
+      <form
+        onSubmit={handleSearch}
+        className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="relative sm:col-span-2">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-muted" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Servis adı veya ilçe ara (Örn. Ümraniye, Şentürk)"
+              className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-4 text-sm font-medium text-navy focus:border-electric focus:outline-none"
+            />
+          </div>
+          <input
+            type="text"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="İl (Örn. İstanbul)"
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-navy focus:border-electric focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-xs font-bold text-white transition hover:bg-electric-dark"
+          >
+            <Search className="h-4 w-4" />
+            {loading ? "Aranıyor..." : "Filtrele"}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleUseGeolocation}
+            disabled={loading}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric"
+          >
+            <LocateFixed className="h-4 w-4 text-electric" />
+            Konumumu Kullan
+          </button>
+
+          {geoNotice && (
+            <span className="text-xs font-semibold text-slate-muted">
+              {geoNotice}
+            </span>
+          )}
+          {reviewFeedback && (
+            <span className="text-xs font-bold text-digital-green">
+              {reviewFeedback}
+            </span>
+          )}
+        </div>
+      </form>
+
+      {/* Tier 1: PRO Member Services */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-navy">
+            PRO Yetkili SERVIQ Üyeleri ({data.proServices.length})
+          </h2>
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-electric">
+            <ShieldCheck className="h-4 w-4" />
+            Sigorta &amp; Yorum Doğrulamalı
+          </span>
+        </div>
+
+        {data.proServices.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-xs font-medium text-slate-muted">
+            Bu filtreye uygun PRO üye servis bulunamadı.
+          </div>
+        ) : (
+          <div className="space-y-4">{data.proServices.map(renderProCard)}</div>
+        )}
+      </section>
+
+      {/* Tier 2: BASIC Member Services (Unbadged) */}
+      <section className="space-y-3">
+        <h2 className="text-base font-extrabold text-navy">
+          Diğer Üye Servisler ({data.basicServices.length})
+        </h2>
+
+        {data.basicServices.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-xs font-medium text-slate-muted">
+            Bu filtreye uygun Basic üye servis bulunamadı.
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {data.basicServices.map((sc) => (
+              <div
+                key={sc.id}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-navy">
+                      {sc.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs font-medium text-slate-muted">
+                      {sc.district}, {sc.city}
+                    </p>
+                    {sc.address && (
+                      <p className="mt-1 text-[11px] text-slate-muted">
+                        {sc.address}
+                      </p>
+                    )}
+                  </div>
+                  <Wrench className="h-4 w-4 shrink-0 text-slate-muted" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* External Regional Services (Quota-Controlled Google Places Adapter) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-extrabold text-navy">
+            Bölgedeki Diğer Servisler ({data.externalPlaces.length})
+          </h2>
+          <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-muted">
+            {data.externalSource === "google_places"
+              ? "Google Places API (Kota Korumalı)"
+              : "Yerel Harita Örneği (API Anahtarsız)"}
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {data.externalPlaces.map((place) => {
+            const detail = placeDetails[place.placeId];
+            return (
+              <div
+                key={place.placeId}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-navy">
+                      {place.name}
+                    </h3>
+                    <MapPin className="h-4 w-4 shrink-0 text-slate-muted" />
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-slate-muted">
+                    {place.formattedAddress}
+                  </p>
+                </div>
+
+                {detail ? (
+                  <div className="space-y-1.5 rounded-xl border border-slate-100 bg-cloud p-3 text-xs">
+                    <p className="font-bold text-navy">
+                      Tel: {detail.phone ?? "Paylaşılmamış"}
+                    </p>
+                    <p className="font-semibold text-slate-muted">
+                      Puan:{" "}
+                      {detail.rating !== null
+                        ? `${detail.rating} ★ (${detail.userRatingCount ?? 0} yorum)`
+                        : "Yok"}
+                      {detail.openNow !== null
+                        ? detail.openNow
+                          ? " • Şu an açık"
+                          : " • Kapalı"
+                        : ""}
+                    </p>
+                    {detail.googleMapsUri && (
+                      <a
+                        href={detail.googleMapsUri}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-electric"
+                      >
+                        Haritada Aç <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={loadingPlaceId === place.placeId}
+                    onClick={() => loadEnterpriseDetails(place.placeId)}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric"
+                  >
+                    <Phone className="h-4 w-4 text-electric" />
+                    {loadingPlaceId === place.placeId
+                      ? "Yükleniyor..."
+                      : "Telefon & Puanı Göster"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

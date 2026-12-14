@@ -1,0 +1,257 @@
+import Link from "next/link";
+import {
+  ArrowLeft,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Wrench,
+} from "lucide-react";
+import {
+  ConsentScope,
+  ConsentStatus,
+  ProApprovalStatus,
+  ServiceTier,
+  UserRole,
+} from "@prisma/client";
+import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { getAnonymizedServiceReport } from "@/lib/service-analytics";
+import {
+  isServiceProActive,
+  listActiveZeroKnowledgeSessions,
+} from "@/lib/work-order-access";
+import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { LogoutButton } from "@/components/auth/LogoutButton";
+import { ServiceWorkOrderTerminal } from "@/components/service/ServiceWorkOrderTerminal";
+import { ServiceAnalyticsPanel } from "@/components/service/ServiceAnalyticsPanel";
+import { RecallManagerPanel } from "@/components/service/RecallManagerPanel";
+import { ProBenefitsBanner } from "@/components/service/ProBenefitsBanner";
+
+const PRO_STATUS_LABELS: Record<ProApprovalStatus, string> = {
+  NONE: "Standart (Basic)",
+  TRIAL: "90 Günlük Ücretsiz Deneme",
+  PENDING_APPROVAL: "Admin Onayı Bekliyor",
+  ACTIVE: "Pro Aktif (Onaylı)",
+  EXPIRED: "Deneme Süresi Doldu",
+};
+
+function remainingDays(date: Date | null): number | null {
+  if (!date) return null;
+  const diff = date.getTime() - Date.now();
+  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+}
+
+export default async function ServisPortalPage() {
+  const user = await requireUser([
+    UserRole.SERVICE_ADMIN,
+    UserRole.PLATFORM_ADMIN,
+  ]);
+
+  const serviceCenter =
+    user.serviceCenters[0] ??
+    (await prisma.serviceCenter.findFirst({
+      orderBy: { createdAt: "asc" },
+    }));
+
+  const isPro = serviceCenter ? isServiceProActive(serviceCenter) : false;
+
+  const [categories, initialSessions, initialReport, recallRows, recallRecords] =
+    await Promise.all([
+      prisma.maintenanceCategory.findMany({
+        where: { isActive: true },
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          defaultIntervalKm: true,
+        },
+      }),
+      serviceCenter
+        ? listActiveZeroKnowledgeSessions(serviceCenter)
+        : Promise.resolve([]),
+      serviceCenter
+        ? getAnonymizedServiceReport(serviceCenter, "monthly")
+        : Promise.resolve(null),
+      serviceCenter && isPro
+        ? prisma.recallRequest.findMany({
+            where: { serviceCenterId: serviceCenter.id },
+            orderBy: { createdAt: "desc" },
+            take: 10,
+            select: {
+              id: true,
+              reason: true,
+              channel: true,
+              status: true,
+              sentAt: true,
+              vehicle: { select: { brand: true, model: true, year: true } },
+            },
+          })
+        : Promise.resolve([]),
+      serviceCenter && isPro
+        ? prisma.maintenanceRecord.findMany({
+            where: { serviceCenterId: serviceCenter.id },
+            orderBy: { performedAt: "desc" },
+            take: 25,
+            select: {
+              id: true,
+              title: true,
+              kmAtService: true,
+              performedAt: true,
+              vehicle: {
+                select: {
+                  brand: true,
+                  model: true,
+                  year: true,
+                  consents: {
+                    where: {
+                      serviceCenterId: serviceCenter.id,
+                      scope: ConsentScope.RECALL_CONTACT,
+                      status: ConsentStatus.ACTIVE,
+                    },
+                    take: 1,
+                    select: { id: true },
+                  },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+  const eligibleRecallRecords = recallRecords
+    .filter((r) => r.vehicle.consents.length > 0)
+    .map((r) => ({
+      maintenanceRecordId: r.id,
+      title: r.title,
+      kmAtService: r.kmAtService,
+      performedAt: r.performedAt.toISOString(),
+      vehicleLabel: `${r.vehicle.year} ${r.vehicle.brand} ${r.vehicle.model}`,
+    }));
+
+  const initialRecalls = recallRows.map((rc) => ({
+    id: rc.id,
+    reason: rc.reason,
+    channel: rc.channel,
+    status: rc.status,
+    sentAt: rc.sentAt?.toISOString() ?? null,
+    vehicleLabel: `${rc.vehicle.year} ${rc.vehicle.brand} ${rc.vehicle.model}`,
+  }));
+
+  const trialDaysLeft = serviceCenter
+    ? remainingDays(serviceCenter.trialEndsAt)
+    : null;
+
+  return (
+    <div className="min-h-screen bg-cloud text-navy">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Link href="/">
+            <ServiqLogo variant="light" showTagline />
+          </Link>
+
+          <div className="flex items-center gap-2">
+            {user.role === UserRole.PLATFORM_ADMIN && (
+              <Link
+                href="/admin"
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-bold text-white transition hover:bg-navy-light"
+              >
+                <ShieldAlert className="h-4 w-4" />
+                Admin
+              </Link>
+            )}
+            <Link
+              href="/"
+              className="hidden min-h-12 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-xs font-bold text-navy transition hover:border-electric sm:inline-flex"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Ana Sayfa
+            </Link>
+            <LogoutButton />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+        {/* Service Identity Banner */}
+        <section className="relative overflow-hidden rounded-3xl bg-navy p-6 text-white shadow-lg sm:p-8">
+          <img
+            src="/banners/pro-workshop.jpg"
+            alt="SERVIQ Servis Terminali"
+            className="absolute inset-0 h-full w-full object-cover opacity-25"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-navy/95 via-navy/85 to-navy/70" />
+
+          <div className="relative flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-digital-green">
+                <ShieldCheck className="h-4 w-4" />
+                Zero-Knowledge Servis Terminali
+              </div>
+              <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
+                {serviceCenter ? serviceCenter.name : "Servis İşletmesi"}
+              </h1>
+              <p className="mt-1 text-sm text-slate-300">
+                Yetkili: <strong className="text-white">{user.fullName}</strong>
+                {serviceCenter
+                  ? ` • ${serviceCenter.district}, ${serviceCenter.city}`
+                  : ""}
+              </p>
+            </div>
+
+            {serviceCenter && (
+              <div className="flex flex-col items-end gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+                    serviceCenter.tier === ServiceTier.PRO
+                      ? "bg-electric text-white"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  {serviceCenter.tier === ServiceTier.PRO ? (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  ) : (
+                    <Wrench className="h-3.5 w-3.5" />
+                  )}
+                  {serviceCenter.tier} PAKET
+                </span>
+                <span className="text-xs font-semibold text-slate-300">
+                  {PRO_STATUS_LABELS[serviceCenter.proStatus]}
+                  {serviceCenter.proStatus === ProApprovalStatus.TRIAL &&
+                  trialDaysLeft !== null
+                    ? ` (${trialDaysLeft} gün kaldı)`
+                    : ""}
+                </span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Visual PRO Benefits Strip / Upgrade Banner */}
+        {serviceCenter && <ProBenefitsBanner isPro={isPro} />}
+
+        {/* Camera / OCR + Active Zero-Knowledge Work Orders + 60s Maintenance */}
+        {serviceCenter && (
+          <ServiceWorkOrderTerminal
+            initialSessions={initialSessions}
+            categories={categories}
+            serviceName={serviceCenter.name}
+            showDevHint={process.env.NODE_ENV !== "production"}
+          />
+        )}
+
+        {/* Anonymized Service Report (BASIC: Monthly / PRO: Daily-Weekly-Monthly) */}
+        {initialReport && <ServiceAnalyticsPanel initialReport={initialReport} />}
+
+        {/* Consented Recall Manager (PRO-only) */}
+        {serviceCenter && (
+          <RecallManagerPanel
+            isProActive={isPro}
+            eligibleRecords={eligibleRecallRecords}
+            initialRecalls={initialRecalls}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

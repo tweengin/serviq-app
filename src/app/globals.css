@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-navy: #101A2B;
+  --color-navy-light: #1B2A44;
+  --color-electric: #2457E6;
+  --color-electric-dark: #1B44B8;
+  --color-digital-green: #13B88A;
+  --color-cloud: #F8FAFC;
+  --color-slate-muted: #64748B;
+  --color-amber-warn: #F59E0B;
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: #F8FAFC;
+    color: #101A2B;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: #F8FAFC;
+    color: #101A2B;
+    font-family: var(--font-sans);
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.bg-serviq-canvas {
+  background-color: #F8FAFC;
+  background-image:
+    radial-gradient(1200px 420px at 85% -80px, rgba(36, 87, 230, 0.10), transparent 65%),
+    radial-gradient(900px 360px at 10% -60px, rgba(19, 184, 138, 0.06), transparent 60%);
+}
+
+.serviq-card {
+  box-shadow: 0 10px 30px -14px rgba(16, 26, 43, 0.10);
+}

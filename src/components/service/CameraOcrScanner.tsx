@@ -1,0 +1,342 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { Camera, ImagePlus, ScanLine, ShieldCheck, StopCircle } from "lucide-react";
+
+interface CameraOcrScannerProps {
+  onOpenSession: (payload: { vin?: string; plate?: string }) => Promise<boolean>;
+  showDevHint?: boolean;
+}
+
+function extractTrPlateAndVin(rawText: string): {
+  plate?: string;
+  vin?: string;
+} {
+  const upper = rawText
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const compact = upper.replace(/\s+/g, "");
+
+  // 17-character VIN (excluding I, O, Q)
+  const vinMatch = compact.match(/[A-HJ-NPR-Z0-9]{17}/);
+  // Turkish plate pattern: 2 digits + 1-3 letters + 2-4 digits
+  const plateMatch = upper.match(/\b([0-8][0-9])\s*([A-Z]{1,3})\s*([0-9]{2,4})\b/);
+
+  return {
+    vin: vinMatch?.[0],
+    plate: plateMatch ? `${plateMatch[1]}${plateMatch[2]}${plateMatch[3]}` : undefined,
+  };
+}
+
+export function CameraOcrScanner({
+  onOpenSession,
+  showDevHint = false,
+}: CameraOcrScannerProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const [cameraActive, setCameraActive] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [vinInput, setVinInput] = useState("");
+  const [plateInput, setPlateInput] = useState("");
+
+  function stopCamera() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  async function startCamera() {
+    setError(null);
+    setOcrStatus(null);
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError(
+        "Tarayıcı canlı kamera erişimini desteklemiyor. Fotoğraf yükleyerek OCR kullanabilirsiniz."
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraActive(true);
+
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      });
+    } catch {
+      setError(
+        "Kamera izni verilmedi veya HTTPS gerekiyor. Aşağıdan fotoğraf seçebilir veya kodu doğrulayabilirsiniz."
+      );
+    }
+  }
+
+  async function runClientOcr(source: HTMLCanvasElement | File) {
+    setOcrBusy(true);
+    setError(null);
+    setOcrStatus("Cihaz içi OCR okunuyor (sunucuya fotoğraf gönderilmez)...");
+
+    try {
+      const { createWorker } = await import("tesseract.js");
+      const worker = await createWorker("eng");
+      try {
+        const result = await worker.recognize(source);
+        const extracted = extractTrPlateAndVin(result.data.text);
+
+        if (extracted.vin) setVinInput(extracted.vin);
+        if (extracted.plate) setPlateInput(extracted.plate);
+
+        if (!extracted.vin && !extracted.plate) {
+          setOcrStatus(
+            "Metin net okunamadı. Kadrajı yaklaştırın veya aşağıdan hızlıca düzeltin."
+          );
+        } else {
+          setOcrStatus("OCR okuma tamamlandı. Doğrulayıp iş emrini açabilirsiniz.");
+        }
+      } finally {
+        await worker.terminate();
+      }
+    } catch {
+      setError("OCR motoru başlatılamadı; manuel doğrulama alanını kullanabilirsiniz.");
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+
+  async function captureVideoFrame() {
+    if (!videoRef.current) return;
+    const video = videoRef.current;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    stopCamera();
+    await runClientOcr(canvas);
+  }
+
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await runClientOcr(file);
+    e.target.value = "";
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const ok = await onOpenSession({
+        vin: vinInput.trim() || undefined,
+        plate: plateInput.trim() || undefined,
+      });
+      if (ok) {
+        // Zero-Knowledge: wipe raw plate & VIN from client state immediately after session opens
+        setVinInput("");
+        setPlateInput("");
+        setOcrStatus(null);
+        stopCamera();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-extrabold text-navy">
+            Kamera / OCR ile Araç Kabul (İş Emri Aç)
+          </h2>
+          <p className="text-xs font-medium text-slate-muted">
+            Fiziksel QR yok. Plaka veya şase kapıda okutulur; oturum açıldığı an
+            ham veri cihazdan silinir.
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
+          <ShieldCheck className="h-4 w-4 text-digital-green" />
+          İstemci İçi OCR
+        </span>
+      </div>
+
+      {/* Camera Viewfinder */}
+      <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-navy">
+        {cameraActive ? (
+          <div className="relative aspect-video w-full">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="h-full w-full object-cover"
+            />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+              <div className="h-24 w-full max-w-sm rounded-xl border-2 border-amber-warn shadow-[0_0_0_9999px_rgba(16,26,43,0.45)]" />
+            </div>
+            <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2 px-4">
+              <button
+                type="button"
+                onClick={captureVideoFrame}
+                disabled={ocrBusy}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white shadow"
+              >
+                <ScanLine className="h-4 w-4" />
+                Kareyi Oku (OCR)
+              </button>
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white/90 px-4 text-sm font-bold text-navy"
+              >
+                <StopCircle className="h-4 w-4" />
+                Kapat
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-3 px-4 py-8 text-center text-white">
+            <Camera className="h-8 w-8 text-electric" />
+            <p className="max-w-md text-xs font-medium text-slate-300">
+              Aracın plakasını veya ön cam / ruhsat şase alanını kameraya gösterin.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={startCamera}
+                disabled={ocrBusy}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white transition hover:bg-electric-dark"
+              >
+                <Camera className="h-4 w-4" />
+                Kamerayı Aç
+              </button>
+
+              <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-navy-light px-5 text-sm font-bold text-white transition hover:bg-white/15">
+                <ImagePlus className="h-4 w-4" />
+                Fotoğraftan Oku
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFileSelect}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {ocrStatus && (
+        <div className="mt-3 rounded-xl border border-electric/20 bg-electric/5 px-4 py-2.5 text-xs font-semibold text-navy">
+          {ocrStatus}
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Quick Verification / Manual Correction Form */}
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-bold text-navy">
+              Şase / VIN (17 Hane — Opsiyonel)
+            </label>
+            <input
+              type="text"
+              maxLength={17}
+              value={vinInput}
+              onChange={(e) => setVinInput(e.target.value.toUpperCase())}
+              placeholder="WVWZZZ1KZAW123456"
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-navy">
+              Plaka (Opsiyonel)
+            </label>
+            <input
+              type="text"
+              maxLength={12}
+              value={plateInput}
+              onChange={(e) =>
+                setPlateInput(e.target.value.toLocaleUpperCase("tr-TR"))
+              }
+              placeholder="34 SRQ 2026"
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting || ocrBusy || (!vinInput.trim() && !plateInput.trim())}
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-navy px-5 text-sm font-bold text-white transition hover:bg-navy-light disabled:opacity-50"
+        >
+          <ScanLine className="h-4 w-4" />
+          {submitting
+            ? "Geçici İş Emri Açılıyor..."
+            : "Sıfır Bilgi İş Emri Oturumu Aç"}
+        </button>
+
+        {showDevHint && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-3.5 py-2.5 text-xs">
+            <span className="font-bold text-slate-muted">Pilot Test:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setVinInput("WVWZZZ1KZAW123456");
+                setPlateInput("34SRQ2026");
+              }}
+              className="rounded-lg bg-white px-2.5 py-1 font-mono font-bold text-electric border border-slate-200"
+            >
+              Normal Okut (Golf)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVinInput("WVWZZZ1KZAW123456");
+                setPlateInput("34NEW2027");
+              }}
+              className="rounded-lg bg-white px-2.5 py-1 font-mono font-bold text-amber-warn border border-slate-200"
+            >
+              Plaka Değişikliği Testi
+            </button>
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,394 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  SERVICE_ADMIN
+  PLATFORM_ADMIN
+}
+
+enum ServiceTier {
+  BASIC
+  PRO
+}
+
+enum ProApprovalStatus {
+  NONE
+  TRIAL
+  PENDING_APPROVAL
+  ACTIVE
+  EXPIRED
+}
+
+enum WorkOrderStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+enum RecordSource {
+  SERVICE_VERIFIED
+  OWNER_DECLARATION
+}
+
+enum ConsentScope {
+  SERVICE_HISTORY_READ
+  RECALL_CONTACT
+  INSURANCE_SHARE
+  PROSPECTIVE_BUYER_LINK
+}
+
+enum ConsentStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum RecallStatus {
+  PENDING
+  SENT
+  ACKNOWLEDGED
+  COMPLETED
+  DECLINED
+}
+
+enum VehicleBodyType {
+  HATCHBACK
+  SEDAN
+  SUV
+  COMMERCIAL
+}
+
+enum PlateChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OAuthProvider {
+  GOOGLE
+}
+
+model User {
+  id             String           @id @default(cuid())
+  role           UserRole         @default(OWNER)
+  fullName       String
+  phone          String?          @unique
+  email          String?          @unique
+  passwordHash   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  vehicles       Vehicle[]
+  serviceCenters ServiceCenter[]
+  consents       VehicleConsent[]
+  sessions       AuthSession[]
+  oauthAccounts  OAuthAccount[]
+  reviews        ServiceReview[]
+  auditLogs      AuditLog[]
+}
+
+model ServiceCenter {
+  id                 String              @id @default(cuid())
+  ownerId            String
+  owner              User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name               String
+  city               String
+  district           String
+  tier                 ServiceTier               @default(BASIC)
+  proStatus            ProApprovalStatus         @default(NONE)
+  trialEndsAt          DateTime?
+  manualProUntil       DateTime?
+  isVerified           Boolean                   @default(false)
+  googlePlaceId        String?                   @unique
+  phone                String?
+  address              String?
+  latitude             Float?
+  longitude            Float?
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  workOrderSessions    WorkOrderSession[]
+  maintenanceRecords   MaintenanceRecord[]
+  analytics            ServiceAnalytics[]
+  analyticsLogs        ServiceAnalyticsLog[]
+  consents             VehicleConsent[]
+  recallRequests       RecallRequest[]
+  plateChangeProposals PlateChangeProposal[]
+  insurancePartners    ServiceInsurancePartner[]
+  reviews              ServiceReview[]
+
+  @@index([city, district])
+}
+
+model Vehicle {
+  id                 String              @id @default(cuid())
+  ownerId            String
+  owner              User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  vinEncrypted       String
+  vinHash            String              @unique @map("vin_hash")
+  plateEncrypted     String
+  plateHash          String              @map("plate_hash")
+  brand                String
+  model                String
+  year                 Int
+  bodyType             VehicleBodyType       @default(HATCHBACK)
+  currentKm            Int                   @default(0)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  workOrderSessions    WorkOrderSession[]
+  maintenanceRecords   MaintenanceRecord[]
+  consents             VehicleConsent[]
+  recallRequests       RecallRequest[]
+  plateChangeProposals PlateChangeProposal[]
+
+  @@index([plateHash])
+  @@index([ownerId])
+}
+
+model WorkOrderSession {
+  id                 String              @id @default(cuid())
+  vehicleId          String
+  vehicle            Vehicle             @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  serviceCenterId    String
+  serviceCenter      ServiceCenter       @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  status             WorkOrderStatus     @default(ACTIVE)
+  openedAt           DateTime            @default(now())
+  expiresAt          DateTime
+  closedAt           DateTime?
+  createdAt          DateTime            @default(now())
+  maintenanceRecords MaintenanceRecord[]
+
+  @@index([vehicleId, status])
+  @@index([serviceCenterId, status])
+}
+
+model MaintenanceCategory {
+  id                    String              @id @default(cuid())
+  slug                  String              @unique
+  name                  String
+  description           String?
+  defaultIntervalKm     Int?
+  defaultIntervalMonths Int?
+  sortOrder             Int                 @default(0)
+  isActive              Boolean             @default(true)
+  createdAt             DateTime            @default(now())
+  maintenanceRecords    MaintenanceRecord[]
+}
+
+model MaintenanceRecord {
+  id                 String               @id @default(cuid())
+  vehicleId          String
+  vehicle            Vehicle              @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  serviceCenterId    String?
+  serviceCenter      ServiceCenter?       @relation(fields: [serviceCenterId], references: [id], onDelete: SetNull)
+  workOrderSessionId String?
+  workOrderSession   WorkOrderSession?    @relation(fields: [workOrderSessionId], references: [id], onDelete: SetNull)
+  categoryId         String?
+  category           MaintenanceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  source             RecordSource
+  title              String
+  description        String?
+  kmAtService        Int
+  odometerPhotoUrl   String
+  invoicePhotoUrl    String?
+  kmWarning          Boolean              @default(false)
+  partsSummary       String?
+  approvalTokenHash  String?              @unique
+  approvalExpiresAt  DateTime?
+  nextServiceKm      Int?
+  nextServiceDate    DateTime?
+  performedAt        DateTime             @default(now())
+  createdAt          DateTime             @default(now())
+  recallRequests     RecallRequest[]
+
+  @@index([vehicleId, performedAt])
+}
+
+model InsuranceCompany {
+  id              String                    @id @default(cuid())
+  name            String                    @unique
+  code            String                    @unique
+  offersKasko     Boolean                   @default(true)
+  offersTrafik    Boolean                   @default(true)
+  isActive        Boolean                   @default(true)
+  createdAt       DateTime                  @default(now())
+  servicePartners ServiceInsurancePartner[]
+}
+
+// Zero-Knowledge: Strictly anonymized aggregate metrics. Never store VIN, plate, or owner PII.
+model ServiceAnalytics {
+  id                    String        @id @default(cuid())
+  serviceCenterId       String
+  serviceCenter         ServiceCenter @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  periodMonth           String
+  totalWorkOrders       Int           @default(0)
+  verifiedRecordsCount  Int           @default(0)
+  completedRecallsCount Int           @default(0)
+  avgVehicleKm          Int?
+  topCategorySlug       String?
+  brandBreakdownJson    Json?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  @@unique([serviceCenterId, periodMonth])
+}
+
+// Zero-Knowledge: Anonymized per-operation log (brand/model/operation/parts). No VIN, plate, or owner PII.
+model ServiceAnalyticsLog {
+  id              String        @id @default(cuid())
+  serviceCenterId String
+  serviceCenter   ServiceCenter @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  vehicleBrand    String
+  vehicleModel    String
+  categorySlug    String?
+  operationTitle  String
+  partsSummary    String?
+  kmWarning       Boolean       @default(false)
+  performedAt     DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+
+  @@index([serviceCenterId, performedAt])
+}
+
+model VehicleConsent {
+  id              String          @id @default(cuid())
+  vehicleId       String
+  vehicle         Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  grantedByUserId String
+  grantedBy       User            @relation(fields: [grantedByUserId], references: [id], onDelete: Cascade)
+  serviceCenterId String?
+  serviceCenter   ServiceCenter?  @relation(fields: [serviceCenterId], references: [id], onDelete: SetNull)
+  scope           ConsentScope
+  status          ConsentStatus   @default(ACTIVE)
+  shareTokenHash  String?         @unique
+  grantedAt       DateTime        @default(now())
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  recallRequests  RecallRequest[]
+
+  @@index([vehicleId, scope, status])
+  @@index([serviceCenterId, status])
+}
+
+model RecallRequest {
+  id                  String             @id @default(cuid())
+  serviceCenterId     String
+  serviceCenter       ServiceCenter      @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  vehicleId           String
+  vehicle             Vehicle            @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  consentId           String
+  consent             VehicleConsent     @relation(fields: [consentId], references: [id], onDelete: Restrict)
+  maintenanceRecordId String?
+  maintenanceRecord   MaintenanceRecord? @relation(fields: [maintenanceRecordId], references: [id], onDelete: SetNull)
+  reason              String
+  recommendedDate DateTime?
+  status          RecallStatus   @default(PENDING)
+  channel         String         @default("WHATSAPP")
+  sentAt          DateTime?
+  respondedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([vehicleId, status])
+  @@index([serviceCenterId, status])
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model AuthSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, revokedAt])
+}
+
+model OAuthAccount {
+  id                String        @id @default(cuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          OAuthProvider
+  providerAccountId String
+  email             String?
+  createdAt         DateTime      @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model PlateChangeProposal {
+  id                  String            @id @default(cuid())
+  vehicleId           String
+  vehicle             Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  proposedByServiceId String
+  proposedByService   ServiceCenter     @relation(fields: [proposedByServiceId], references: [id], onDelete: Cascade)
+  newPlateEncrypted   String
+  newPlateHash        String            @map("new_plate_hash")
+  status              PlateChangeStatus @default(PENDING)
+  createdAt           DateTime          @default(now())
+  resolvedAt          DateTime?
+
+  @@index([vehicleId, status])
+}
+
+model ServiceInsurancePartner {
+  id                 String           @id @default(cuid())
+  serviceCenterId    String
+  serviceCenter      ServiceCenter    @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  insuranceCompanyId String
+  insuranceCompany   InsuranceCompany @relation(fields: [insuranceCompanyId], references: [id], onDelete: Cascade)
+  createdAt          DateTime         @default(now())
+
+  @@unique([serviceCenterId, insuranceCompanyId])
+}
+
+model ServiceReview {
+  id              String        @id @default(cuid())
+  serviceCenterId String
+  serviceCenter   ServiceCenter @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  authorUserId    String
+  author          User          @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+  rating          Int
+  comment         String
+  serviceReply    String?
+  repliedAt       DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@index([serviceCenterId, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  actor        User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorRole    String
+  action       String
+  targetType   String
+  targetId     String
+  metadataJson Json?
+  createdAt    DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([createdAt])
+}

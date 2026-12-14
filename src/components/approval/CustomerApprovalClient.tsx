@@ -1,0 +1,245 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertTriangle,
+  BellRing,
+  CheckCircle2,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
+
+interface ApprovalDetails {
+  serviceName: string;
+  serviceLocation: string;
+  vehicleBrand: string;
+  vehicleModel: string;
+  vehicleYear: number;
+  title: string;
+  description: string | null;
+  partsSummary: string | null;
+  kmAtService: number;
+  kmWarning: boolean;
+  odometerPhotoUrl: string;
+  performedAt: string;
+  nextServiceKm: number | null;
+  shareHistoryConsent: boolean;
+  recallContactConsent: boolean;
+}
+
+export function CustomerApprovalClient({
+  token,
+  initial,
+}: {
+  token: string;
+  initial: ApprovalDetails;
+}) {
+  const [shareHistory, setShareHistory] = useState(initial.shareHistoryConsent);
+  const [recallContact, setRecallContact] = useState(initial.recallContactConsent);
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function saveConsents(nextHistory: boolean, nextRecall: boolean) {
+    setSaving(true);
+    setError(null);
+    setSavedNotice(null);
+
+    try {
+      const res = await fetch(`/api/approvals/${token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shareHistory: nextHistory,
+          recallContact: nextRecall,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Tercihler kaydedilemedi.");
+        return;
+      }
+      setShareHistory(nextHistory);
+      setRecallContact(nextRecall);
+      setSavedNotice("Gizlilik ve iletişim tercihleriniz güncellendi.");
+    } catch {
+      setError("Sunucu bağlantı hatası.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Service Header Card */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-electric">
+              {initial.serviceName}
+            </p>
+            <h1 className="mt-1 text-xl font-extrabold text-navy sm:text-2xl">
+              {initial.title}
+            </h1>
+            <p className="mt-0.5 text-xs font-semibold text-slate-muted">
+              {initial.serviceLocation} •{" "}
+              {new Date(initial.performedAt).toLocaleDateString("tr-TR")}
+            </p>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1.5 text-xs font-extrabold text-navy">
+            <CheckCircle2 className="h-4 w-4 text-digital-green" />
+            Servis Doğrulandı
+          </span>
+        </div>
+
+        {initial.kmWarning && (
+          <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs font-bold text-navy">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-warn" />
+            <span>
+              KM_WARNING: Girilen kilometre önceki kayıtlardan düşük olduğu için
+              servis tarafından uyarı bayrağı ile işaretlendi.
+            </span>
+          </div>
+        )}
+
+        <div className="mt-5 grid gap-3 rounded-2xl border border-slate-100 bg-cloud p-4 sm:grid-cols-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase text-slate-muted">
+              Araç Modeli (VIN/Plaka Gizli)
+            </p>
+            <p className="mt-0.5 text-sm font-extrabold text-navy">
+              {initial.vehicleYear} {initial.vehicleBrand} {initial.vehicleModel}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase text-slate-muted">
+              İşlem Kilometresi
+            </p>
+            <p className="mt-0.5 text-sm font-extrabold text-navy">
+              {initial.kmAtService.toLocaleString("tr-TR")} km
+              {initial.nextServiceKm
+                ? ` • Sonraki: ${initial.nextServiceKm.toLocaleString("tr-TR")} km`
+                : ""}
+            </p>
+          </div>
+          {initial.partsSummary && (
+            <div className="sm:col-span-2">
+              <p className="text-[11px] font-bold uppercase text-slate-muted">
+                Kullanılan Parçalar / Özet
+              </p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-navy">
+                <Wrench className="h-4 w-4 shrink-0 text-electric" />
+                {initial.partsSummary}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Odometer Photo Proof */}
+        <div className="mt-4">
+          <p className="text-xs font-bold text-slate-muted">
+            KM Kadranı Fotoğraf Kanıtı
+          </p>
+          <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-cloud">
+            <img
+              src={initial.odometerPhotoUrl}
+              alt="KM Kadranı Kanıtı"
+              className="max-h-60 w-full object-contain"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* One-Click Consent Controls */}
+      <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-base font-extrabold text-navy">
+          Tek Tıkla Paylaşım ve Geri Çağırma İzinleri
+        </h2>
+
+        {savedNotice && (
+          <div className="rounded-xl border border-digital-green/30 bg-digital-green/10 px-4 py-2.5 text-xs font-bold text-navy">
+            {savedNotice}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => saveConsents(!shareHistory, recallContact)}
+          className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+            shareHistory
+              ? "border-digital-green bg-digital-green/10"
+              : "border-slate-200 bg-cloud"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <ShieldCheck
+              className={`h-5 w-5 shrink-0 ${
+                shareHistory ? "text-digital-green" : "text-slate-muted"
+              }`}
+            />
+            <div>
+              <p className="text-sm font-extrabold text-navy">
+                Ortak Havuz Geçmiş Paylaşım İzni
+              </p>
+              <p className="text-xs font-medium text-slate-muted">
+                Yetkili Pro servisler araç kapıdayken bakım geçmişini görsün.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${
+              shareHistory
+                ? "bg-digital-green text-white"
+                : "bg-slate-200 text-navy"
+            }`}
+          >
+            {shareHistory ? "Açık" : "Kapalı"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => saveConsents(shareHistory, !recallContact)}
+          className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+            recallContact
+              ? "border-electric bg-electric/10"
+              : "border-slate-200 bg-cloud"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <BellRing
+              className={`h-5 w-5 shrink-0 ${
+                recallContact ? "text-electric" : "text-slate-muted"
+              }`}
+            />
+            <div>
+              <p className="text-sm font-extrabold text-navy">
+                Bakım Hatırlatma &amp; Geri Çağırma İzni
+              </p>
+              <p className="text-xs font-medium text-slate-muted">
+                {initial.serviceName} yaklaşan bakım/geri çağırma için ulaşabilsin.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${
+              recallContact
+                ? "bg-electric text-white"
+                : "bg-slate-200 text-navy"
+            }`}
+          >
+            {recallContact ? "Açık" : "Kapalı"}
+          </span>
+        </button>
+      </section>
+    </div>
+  );
+}

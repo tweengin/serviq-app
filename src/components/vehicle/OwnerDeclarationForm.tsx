@@ -1,0 +1,291 @@
+"use client";
+
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  FileText,
+  Plus,
+  X,
+} from "lucide-react";
+import { compressAndUploadEvidence } from "@/lib/image-compress";
+import type { CategoryOption } from "@/components/service/QuickMaintenanceForm";
+
+interface OwnerDeclarationFormProps {
+  vehicleId: string;
+  vehicleLabel: string;
+  currentKm: number;
+  categories: CategoryOption[];
+}
+
+export function OwnerDeclarationForm({
+  vehicleId,
+  vehicleLabel,
+  currentKm,
+  categories,
+}: OwnerDeclarationFormProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
+  const [title, setTitle] = useState(categories[0]?.name ?? "Periyodik Bakım");
+  const [partsSummary, setPartsSummary] = useState("");
+  const [kmAtService, setKmAtService] = useState(String(currentKm));
+  const [odometerPhotoUrl, setOdometerPhotoUrl] = useState("");
+  const [invoicePhotoUrl, setInvoicePhotoUrl] = useState("");
+
+  const [uploadingKind, setUploadingKind] = useState<
+    "odometer" | "invoice" | null
+  >(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [kmWarningPrompt, setKmWarningPrompt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleUpload(
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: "odometer" | "invoice"
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingKind(kind);
+    try {
+      const url = await compressAndUploadEvidence(file, kind);
+      if (kind === "odometer") setOdometerPhotoUrl(url);
+      else setInvoicePhotoUrl(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Fotoğraf yüklenemedi.");
+    } finally {
+      setUploadingKind(null);
+      e.target.value = "";
+    }
+  }
+
+  async function submitDeclaration(confirmKmWarning: boolean) {
+    setError(null);
+    if (!odometerPhotoUrl || !invoicePhotoUrl) {
+      setError(
+        "Araç sahibi beyanında hem KM kadranı hem fatura/işlem fotoğrafı zorunludur."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/maintenance/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vehicleId,
+          categoryId: categoryId || null,
+          title,
+          partsSummary: partsSummary.trim() || null,
+          kmAtService: Number(kmAtService),
+          odometerPhotoUrl,
+          invoicePhotoUrl,
+          confirmKmWarning,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.status === 409 && data.code === "KM_LOWER_THAN_PREVIOUS") {
+        setKmWarningPrompt(data.error);
+        return;
+      }
+
+      if (!res.ok) {
+        setError(data.error ?? "Beyan kaydedilemedi.");
+        return;
+      }
+
+      setKmWarningPrompt(null);
+      setOdometerPhotoUrl("");
+      setInvoicePhotoUrl("");
+      setPartsSummary("");
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Sunucu bağlantı hatası.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-navy transition hover:border-electric hover:text-electric"
+      >
+        <Plus className="h-4 w-4 text-electric" />
+        Sahip Beyanı Ekle (Kadran + Fatura)
+      </button>
+    );
+  }
+
+  return (
+    <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <h4 className="text-sm font-extrabold text-navy">
+            Araç Sahibi Beyanı — {vehicleLabel}
+          </h4>
+          <p className="text-xs font-medium text-slate-muted">
+            KM kadranı + fatura/fiş fotoğrafı zorunludur.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl text-slate-muted hover:bg-cloud"
+          aria-label="Kapat"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+          {error}
+        </div>
+      )}
+
+      {kmWarningPrompt && (
+        <div className="space-y-3 rounded-2xl border-2 border-amber-warn bg-amber-warn/10 p-4">
+          <p className="flex items-center gap-2 text-xs font-bold text-navy">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-warn" />
+            {kmWarningPrompt}
+          </p>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => submitDeclaration(true)}
+            className="min-h-12 rounded-xl bg-amber-warn px-4 text-xs font-extrabold text-white"
+          >
+            KM_WARNING ile Beyanı Kaydet
+          </button>
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="block text-xs font-bold text-navy">Kategori</label>
+          <select
+            value={categoryId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setCategoryId(id);
+              const found = categories.find((c) => c.id === id);
+              if (found) setTitle(found.name);
+            }}
+            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy"
+          >
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-navy">KM</label>
+          <input
+            type="number"
+            min={0}
+            value={kmAtService}
+            onChange={(e) => {
+              setKmAtService(e.target.value);
+              setKmWarningPrompt(null);
+            }}
+            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-bold text-navy"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-bold text-navy">
+            İşlem Başlığı
+          </label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-bold text-navy">
+            Parça / Not (Opsiyonel)
+          </label>
+          <input
+            type="text"
+            value={partsSummary}
+            onChange={(e) => setPartsSummary(e.target.value)}
+            placeholder="Örn. Bosch silecek, akü vb."
+            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-navy"
+          />
+        </div>
+      </div>
+
+      {/* Two Mandatory Evidence Uploads */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex min-h-14 cursor-pointer items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-cloud px-4 py-2.5">
+          <span className="flex items-center gap-2 text-xs font-bold text-navy">
+            <Camera className="h-4 w-4 text-electric" />
+            {uploadingKind === "odometer"
+              ? "Yükleniyor..."
+              : odometerPhotoUrl
+              ? "Kadran Yüklendi ✓"
+              : "1. KM Kadranı (Zorunlu)"}
+          </span>
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            disabled={uploadingKind !== null}
+            onChange={(e) => handleUpload(e, "odometer")}
+            className="sr-only"
+          />
+        </label>
+
+        <label className="flex min-h-14 cursor-pointer items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-cloud px-4 py-2.5">
+          <span className="flex items-center gap-2 text-xs font-bold text-navy">
+            <FileText className="h-4 w-4 text-electric" />
+            {uploadingKind === "invoice"
+              ? "Yükleniyor..."
+              : invoicePhotoUrl
+              ? "Fatura Yüklendi ✓"
+              : "2. Fatura / Fiş (Zorunlu)"}
+          </span>
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            disabled={uploadingKind !== null}
+            onChange={(e) => handleUpload(e, "invoice")}
+            className="sr-only"
+          />
+        </label>
+      </div>
+
+      <button
+        type="button"
+        disabled={
+          submitting ||
+          uploadingKind !== null ||
+          !odometerPhotoUrl ||
+          !invoicePhotoUrl
+        }
+        onClick={() => submitDeclaration(false)}
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white disabled:opacity-50"
+      >
+        <CheckCircle2 className="h-4 w-4" />
+        {submitting ? "Kaydediliyor..." : "Beyan Kaydını Ekle"}
+      </button>
+    </div>
+  );
+}

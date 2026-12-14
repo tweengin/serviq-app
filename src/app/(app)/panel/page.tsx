@@ -1,0 +1,381 @@
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CalendarClock,
+  Camera,
+  Car,
+  CheckCircle2,
+  MapPin,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
+import {
+  ConsentScope,
+  ConsentStatus,
+  PlateChangeStatus,
+  RecordSource,
+  UserRole,
+} from "@prisma/client";
+import { requireUser } from "@/lib/auth";
+import { decryptSensitive } from "@/lib/crypto";
+import { prisma } from "@/lib/prisma";
+import { resolveVehicleVisual } from "@/lib/vehicle-catalog";
+import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
+import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard";
+import { ServiceActivityChart } from "@/components/vehicle/ServiceActivityChart";
+
+export default async function PanelPage() {
+  const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
+
+  const vehicles = await prisma.vehicle.findMany({
+    where: { ownerId: user.id },
+    include: {
+      consents: {
+        where: { scope: ConsentScope.SERVICE_HISTORY_READ },
+        orderBy: { grantedAt: "desc" },
+        take: 1,
+      },
+      plateChangeProposals: {
+        where: { status: PlateChangeStatus.PENDING },
+        include: {
+          proposedByService: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+      maintenanceRecords: {
+        orderBy: { performedAt: "desc" },
+        take: 8,
+        include: {
+          serviceCenter: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const primaryVehicle = vehicles[0] ?? null;
+  const ownerPlate = primaryVehicle
+    ? decryptSensitive(primaryVehicle.plateEncrypted)
+    : null;
+  const primaryVisual = primaryVehicle
+    ? resolveVehicleVisual(
+        primaryVehicle.brand,
+        primaryVehicle.model,
+        primaryVehicle.bodyType
+      )
+    : null;
+
+  const allRecords = vehicles.flatMap((v) => v.maintenanceRecords);
+  const verifiedCount = allRecords.filter(
+    (r) => r.source === RecordSource.SERVICE_VERIFIED
+  ).length;
+  const verifiedPct =
+    allRecords.length > 0
+      ? Math.round((verifiedCount / allRecords.length) * 100)
+      : 100;
+
+  const nextServiceRecord =
+    primaryVehicle?.maintenanceRecords.find((r) => r.nextServiceKm !== null) ??
+    null;
+  const nextServiceKm = nextServiceRecord?.nextServiceKm ?? null;
+  const consentActive =
+    primaryVehicle?.consents[0]?.status === ConsentStatus.ACTIVE;
+
+  const firstName = user.fullName.split(" ")[0] || user.fullName;
+
+  return (
+    <div className="space-y-6">
+      {/* Pending Plate Change Alerts */}
+      {primaryVehicle &&
+        ownerPlate &&
+        primaryVehicle.plateChangeProposals.map((proposal) => (
+          <PlateChangeAlertCard
+            key={proposal.id}
+            proposalId={proposal.id}
+            vehicleLabel={`${primaryVehicle.brand} ${primaryVehicle.model}`}
+            currentPlate={ownerPlate}
+            proposedPlate={decryptSensitive(proposal.newPlateEncrypted)}
+            serviceName={proposal.proposedByService.name}
+          />
+        ))}
+
+      {/* Desktop Studio Welcome Banner (matching reference dashboard) */}
+      {primaryVehicle && ownerPlate && primaryVisual ? (
+        <section className="serviq-card relative hidden overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-r from-[#E6F0FF] via-[#F4F8FF] to-[#DBEAFE] p-6 lg:block">
+          <div className="grid items-center gap-6 lg:grid-cols-12">
+            <div className="space-y-3 lg:col-span-7">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green px-3 py-1 text-xs font-extrabold text-white shadow-xs">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Doğrulanmış Dijital Araç
+              </span>
+              <h1 className="text-2xl font-extrabold tracking-tight text-navy">
+                Hoş Geldiniz, {firstName} Bey
+              </h1>
+              <p className="text-sm font-medium text-slate-muted">
+                Aracınızın tüm geçmişi artık tek platformda.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <span className="rounded-xl bg-white px-3.5 py-2 font-mono text-xs font-extrabold text-navy shadow-xs">
+                  {ownerPlate}
+                </span>
+                <span className="rounded-xl bg-white/80 px-3.5 py-2 text-xs font-bold text-navy">
+                  {primaryVehicle.year} {primaryVehicle.brand}{" "}
+                  {primaryVehicle.model}
+                </span>
+                <span className="rounded-xl bg-electric/10 px-3.5 py-2 text-xs font-extrabold text-electric">
+                  {primaryVehicle.currentKm.toLocaleString("tr-TR")} km
+                </span>
+              </div>
+            </div>
+
+            <div className="relative flex h-44 items-center justify-end lg:col-span-5">
+              <img
+                src={primaryVisual.imageSrc}
+                alt={`${primaryVehicle.brand} ${primaryVehicle.model}`}
+                className="h-full w-full object-contain drop-shadow-[0_18px_22px_rgba(16,26,43,0.18)]"
+              />
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="serviq-card relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-r from-[#E6F0FF] via-[#F4F8FF] to-white p-6 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-extrabold text-navy">
+                Hoş Geldiniz, {user.fullName}
+              </h1>
+              <p className="mt-1 text-sm font-medium text-slate-muted">
+                Henüz kayıtlı aracınız yok. Stüdyo dijital araç kimliğinizi hemen
+                oluşturun.
+              </p>
+            </div>
+            <Link
+              href="/araclarim"
+              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-electric px-6 text-sm font-bold text-white shadow-sm"
+            >
+              İlk Aracımı Ekle
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* Mobile Showroom Hero Card */}
+      {primaryVehicle && ownerPlate && (
+        <div className="lg:hidden">
+          <VehicleHeroCard
+            brand={primaryVehicle.brand}
+            model={primaryVehicle.model}
+            year={primaryVehicle.year}
+            bodyType={primaryVehicle.bodyType}
+            currentKm={primaryVehicle.currentKm}
+            displayPlate={ownerPlate}
+            nextServiceKm={nextServiceKm}
+          />
+        </div>
+      )}
+
+      {/* Desktop 3 KPI Cards */}
+      <section className="hidden gap-4 lg:grid lg:grid-cols-3">
+        <div className="serviq-card flex items-center gap-4 rounded-2xl border border-slate-200/90 bg-white p-4">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-electric/10 text-electric">
+            <Car className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-muted">
+              Kayıtlı Araç
+            </p>
+            <p className="text-2xl font-extrabold text-navy">
+              {vehicles.length}
+            </p>
+          </div>
+        </div>
+
+        <div className="serviq-card flex items-center gap-4 rounded-2xl border border-slate-200/90 bg-white p-4">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-navy/10 text-navy">
+            <Wrench className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-muted">
+              Toplam Servis Kaydı
+            </p>
+            <p className="text-2xl font-extrabold text-navy">
+              {allRecords.length}
+            </p>
+          </div>
+        </div>
+
+        <div className="serviq-card flex items-center gap-4 rounded-2xl border border-slate-200/90 bg-white p-4">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-digital-green/15 text-digital-green">
+            <ShieldCheck className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-muted">
+              Doğrulanmış Kayıt
+            </p>
+            <p className="text-2xl font-extrabold text-digital-green">
+              %{verifiedPct} Güvenli
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Desktop Activity Chart + Upcoming Maintenance */}
+      {primaryVehicle && (
+        <section className="hidden gap-6 lg:grid lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <ServiceActivityChart verifiedRate={verifiedPct} />
+          </div>
+
+          <div className="serviq-card flex flex-col justify-between rounded-3xl border border-slate-200/90 bg-white p-6 lg:col-span-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-navy">
+                Yaklaşan Bakımlar
+              </h2>
+              <Link
+                href="/araclarim"
+                className="text-xs font-bold text-electric hover:underline"
+              >
+                Tümünü Gör →
+              </Link>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center justify-between rounded-2xl border border-amber-warn/35 bg-amber-warn/10 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <CalendarClock className="h-5 w-5 text-amber-warn" />
+                  <div>
+                    <p className="text-xs font-extrabold text-navy">
+                      Periyodik Bakım
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-muted">
+                      {nextServiceKm
+                        ? `${nextServiceKm.toLocaleString("tr-TR")} km hedefi`
+                        : "15.000 km veya 12 ay"}
+                    </p>
+                  </div>
+                </div>
+                {nextServiceKm && nextServiceKm > primaryVehicle.currentKm && (
+                  <span className="rounded-full bg-amber-warn px-2.5 py-1 text-[11px] font-extrabold text-white">
+                    {(nextServiceKm - primaryVehicle.currentKm).toLocaleString(
+                      "tr-TR"
+                    )}{" "}
+                    km
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between rounded-2xl border border-slate-100 bg-cloud px-4 py-3">
+                <span className="text-xs font-bold text-navy">
+                  Yağ &amp; Filtre Kontrolü
+                </span>
+                <span className="text-xs font-semibold text-slate-muted">
+                  Her 10.000 km
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between rounded-2xl border border-slate-100 bg-cloud px-4 py-3">
+                <span className="text-xs font-bold text-navy">
+                  Paylaşım İzni
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                    consentActive
+                      ? "bg-digital-green/15 text-navy"
+                      : "bg-slate-200 text-slate-muted"
+                  }`}
+                >
+                  {consentActive ? "Pro Açık" : "Kapalı"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Quick Access Grid (Mobile & Tablet 48px+ touch targets) */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Link
+          href="/araclarim"
+          className="serviq-card flex min-h-24 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 transition hover:border-electric"
+        >
+          <Wrench className="h-5 w-5 text-electric" />
+          <span className="text-sm font-bold text-navy">Servis Geçmişi</span>
+        </Link>
+
+        <Link
+          href="/araclarim"
+          className="serviq-card flex min-h-24 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 transition hover:border-electric"
+        >
+          <Camera className="h-5 w-5 text-electric" />
+          <span className="text-sm font-bold text-navy">Beyan Ekle</span>
+        </Link>
+
+        <Link
+          href="/servisler"
+          className="serviq-card flex min-h-24 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 transition hover:border-electric"
+        >
+          <MapPin className="h-5 w-5 text-electric" />
+          <span className="text-sm font-bold text-navy">Yakın Servisler</span>
+        </Link>
+
+        <Link
+          href="/araclarim"
+          className="serviq-card flex min-h-24 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 transition hover:border-electric"
+        >
+          <ShieldCheck className="h-5 w-5 text-digital-green" />
+          <span className="text-sm font-bold text-navy">
+            {consentActive ? "Paylaşım Açık" : "Paylaşım Ayarı"}
+          </span>
+        </Link>
+      </section>
+
+      {/* Recent Maintenance Records */}
+      {primaryVehicle && (
+        <section className="serviq-card rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6">
+          <div className="flex items-center justify-between pb-4">
+            <h2 className="text-base font-extrabold text-navy">
+              Araç Servis Geçmişi
+            </h2>
+            <Link
+              href="/araclarim"
+              className="text-xs font-bold text-electric hover:underline"
+            >
+              Tümünü Gör →
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            {primaryVehicle.maintenanceRecords.slice(0, 5).map((rec) => (
+              <div
+                key={rec.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-cloud px-4 py-3.5"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-navy">{rec.title}</p>
+                    {rec.kmWarning && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
+                        <AlertTriangle className="h-3 w-3" />
+                        KM_WARNING
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-medium text-slate-muted">
+                    {rec.serviceCenter?.name ?? "Araç Sahibi Beyanı"} •{" "}
+                    {rec.kmAtService.toLocaleString("tr-TR")} km •{" "}
+                    {rec.performedAt.toLocaleDateString("tr-TR")}
+                  </p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />
+                  {rec.source === "SERVICE_VERIFIED" ? "Doğrulandı" : "Beyan"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

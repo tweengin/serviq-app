@@ -1,0 +1,49 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createAuthSession, getHomePathForRole } from "@/lib/auth";
+import { normalizeEmail, verifyPassword } from "@/lib/password-core";
+import { prisma } from "@/lib/prisma";
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Geçerli bir e-posta adresi giriniz."),
+  password: z.string().min(1, "Şifre zorunludur."),
+});
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Geçersiz giriş bilgisi." },
+        { status: 400 }
+      );
+    }
+
+    const email = normalizeEmail(parsed.data.email);
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user || !user.passwordHash || !verifyPassword(parsed.data.password, user.passwordHash)) {
+      return NextResponse.json(
+        { error: "E-posta adresi veya şifre hatalı." },
+        { status: 401 }
+      );
+    }
+
+    await createAuthSession(user.id, request.headers.get("user-agent"));
+
+    return NextResponse.json({
+      ok: true,
+      role: user.role,
+      redirectTo: getHomePathForRole(user.role),
+    });
+  } catch (error) {
+    console.error("email login error:", error);
+    return NextResponse.json(
+      { error: "Giriş işlemi sırasında bir hata oluştu." },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,277 @@
+import { randomBytes } from "node:crypto";
+import { NextResponse } from "next/server";
+import { RecordSource, UserRole, WorkOrderStatus } from "@prisma/client";
+import { z } from "zod";
+import { getCurrentUser, hashSessionToken } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { isServiceProActive } from "@/lib/work-order-access";
+
+const serviceMaintenanceSchema = z.object({
+  workOrderSessionId: z.string().min(5),
+  categoryId: z.string().optional().nullable(),
+  title: z.string().trim().min(2, "İşlem başlığı zorunludur.").max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  partsSummary: z.string().trim().max(250).optional().nullable(),
+  kmAtService: z.coerce.number().int().min(0).max(2000000),
+  odometerPhotoUrl: z
+    .string()
+    .trim()
+    .min(1, "Servis bakım kaydında km kadranı fotoğrafı zorunludur."),
+  nextServiceKm: z.coerce.number().int().min(0).max(2000000).optional().nullable(),
+  nextServiceDate: z.string().optional().nullable(),
+  confirmKmWarning: z.boolean().optional().default(false),
+});
+
+function currentPeriodMonth(): string {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+  }
+  if (
+    user.role !== UserRole.SERVICE_ADMIN &&
+    user.role !== UserRole.PLATFORM_ADMIN
+  ) {
+    return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 403 });
+  }
+
+  const serviceCenter =
+    user.serviceCenters[0] ??
+    (user.role === UserRole.PLATFORM_ADMIN
+      ? await prisma.serviceCenter.findFirst({ orderBy: { createdAt: "asc" } })
+      : null);
+
+  if (!serviceCenter) {
+    return NextResponse.json(
+      { error: "Servis işletmesi bulunamadı." },
+      { status: 404 }
+    );
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = serviceMaintenanceSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Geçersiz bakım verisi." },
+        { status: 400 }
+      );
+    }
+
+    const data = parsed.data;
+
+    const session = await prisma.workOrderSession.findFirst({
+      where: {
+        id: data.workOrderSessionId,
+        serviceCenterId: serviceCenter.id,
+        status: WorkOrderStatus.ACTIVE,
+        expiresAt: { gt: new Date() },
+      },
+      include: {
+        vehicle: {
+          select: {
+            id: true,
+            brand: true,
+            model: true,
+            currentKm: true,
+          },
+        },
+      },
+    });
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Aktif ve geçerli bir iş emri oturumu bulunamadı." },
+        { status: 404 }
+      );
+    }
+
+    // Check previous highest SERVICE_VERIFIED km
+    const highestVerified = await prisma.maintenanceRecord.findFirst({
+      where: {
+        vehicleId: session.vehicle.id,
+        source: RecordSource.SERVICE_VERIFIED,
+      },
+      orderBy: { kmAtService: "desc" },
+      select: { kmAtService: true },
+    });
+
+    const previousMaxKm = highestVerified?.kmAtService ?? 0;
+    const isLowerKm = previousMaxKm > 0 && data.kmAtService < previousMaxKm;
+
+    if (isLowerKm && !data.confirmKmWarning) {
+      return NextResponse.json(
+        {
+          code: "KM_LOWER_THAN_PREVIOUS",
+          previousMaxKm,
+          error: `Girilen kilometre (${data.kmAtService.toLocaleString(
+            "tr-TR"
+          )} km), önceki doğrulanmış kayıttan (${previousMaxKm.toLocaleString(
+            "tr-TR"
+          )} km) düşük. KM_WARNING bayrağıyla kaydetmek için onaylayın.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const category = data.categoryId
+      ? await prisma.maintenanceCategory.findUnique({
+          where: { id: data.categoryId },
+          select: { id: true, slug: true },
+        })
+      : null;
+
+    const isPro = isServiceProActive(serviceCenter);
+    const rawApprovalToken = isPro ? randomBytes(24).toString("hex") : null;
+    const approvalTokenHash = rawApprovalToken
+      ? hashSessionToken(rawApprovalToken)
+      : null;
+    const approvalExpiresAt = rawApprovalToken
+      ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      : null;
+
+    const now = new Date();
+    const periodMonth = currentPeriodMonth();
+    const parsedNextDate = data.nextServiceDate
+      ? new Date(data.nextServiceDate)
+      : null;
+
+    const record = await prisma.$transaction(async (tx) => {
+      const created = await tx.maintenanceRecord.create({
+        data: {
+          vehicleId: session.vehicle.id,
+          serviceCenterId: serviceCenter.id,
+          workOrderSessionId: session.id,
+          categoryId: category?.id ?? null,
+          source: RecordSource.SERVICE_VERIFIED,
+          title: data.title,
+          description: data.description || null,
+          partsSummary: data.partsSummary || null,
+          kmAtService: data.kmAtService,
+          odometerPhotoUrl: data.odometerPhotoUrl,
+          kmWarning: isLowerKm,
+          approvalTokenHash,
+          approvalExpiresAt,
+          nextServiceKm: data.nextServiceKm ?? null,
+          nextServiceDate:
+            parsedNextDate && !Number.isNaN(parsedNextDate.getTime())
+              ? parsedNextDate
+              : null,
+          performedAt: now,
+        },
+      });
+
+      if (data.kmAtService > session.vehicle.currentKm) {
+        await tx.vehicle.update({
+          where: { id: session.vehicle.id },
+          data: { currentKm: data.kmAtService },
+        });
+      }
+
+      // Close temporary WorkOrderSession automatically upon completion
+      await tx.workOrderSession.update({
+        where: { id: session.id },
+        data: {
+          status: WorkOrderStatus.COMPLETED,
+          closedAt: now,
+        },
+      });
+
+      // Strictly anonymized analytics log (no VIN, no plate, no vehicleId, no owner PII)
+      await tx.serviceAnalyticsLog.create({
+        data: {
+          serviceCenterId: serviceCenter.id,
+          vehicleBrand: session.vehicle.brand,
+          vehicleModel: session.vehicle.model,
+          categorySlug: category?.slug ?? null,
+          operationTitle: data.title,
+          partsSummary: data.partsSummary || null,
+          kmWarning: isLowerKm,
+          performedAt: now,
+        },
+      });
+
+      await tx.serviceAnalytics.upsert({
+        where: {
+          serviceCenterId_periodMonth: {
+            serviceCenterId: serviceCenter.id,
+            periodMonth,
+          },
+        },
+        update: {
+          totalWorkOrders: { increment: 1 },
+          verifiedRecordsCount: { increment: 1 },
+          topCategorySlug: category?.slug ?? undefined,
+        },
+        create: {
+          serviceCenterId: serviceCenter.id,
+          periodMonth,
+          totalWorkOrders: 1,
+          verifiedRecordsCount: 1,
+          completedRecallsCount: 0,
+          avgVehicleKm: data.kmAtService,
+          topCategorySlug: category?.slug ?? null,
+        },
+      });
+
+      return created;
+    });
+
+    let whatsappShare: {
+      approvalPath: string;
+      approvalUrl: string;
+      messageText: string;
+      whatsappUrl: string;
+    } | null = null;
+
+    if (isPro && rawApprovalToken) {
+      const origin =
+        process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+        new URL(request.url).origin;
+      const approvalPath = `/onay/${rawApprovalToken}`;
+      const approvalUrl = `${origin}${approvalPath}`;
+
+      // Zero-Knowledge WhatsApp template: starts with service name, contains NO raw VIN/plate
+      const messageText = [
+        `${serviceCenter.name} — Aracınızın (${session.vehicle.brand} ${session.vehicle.model}) bakım işlemi tamamlandı.`,
+        `İşlem: ${data.title}`,
+        data.partsSummary ? `Parçalar: ${data.partsSummary}` : null,
+        `Kilometre: ${data.kmAtService.toLocaleString("tr-TR")} km`,
+        data.nextServiceKm
+          ? `Sonraki Bakım: ${data.nextServiceKm.toLocaleString("tr-TR")} km`
+          : null,
+        `Dijital onay ve gizlilik tercihleriniz için: ${approvalUrl}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      whatsappShare = {
+        approvalPath,
+        approvalUrl,
+        messageText,
+        whatsappUrl: `https://wa.me/?text=${encodeURIComponent(messageText)}`,
+      };
+    }
+
+    return NextResponse.json({
+      ok: true,
+      recordId: record.id,
+      kmWarning: isLowerKm,
+      sessionClosed: true,
+      isPro,
+      whatsappShare,
+    });
+  } catch (error) {
+    console.error("service maintenance error:", error);
+    return NextResponse.json(
+      { error: "Bakım kaydı oluşturulamadı." },
+      { status: 500 }
+    );
+  }
+}
