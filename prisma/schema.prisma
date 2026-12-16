@@ -382,6 +382,7 @@ model ServiceReview {
   comment         String
   serviceReply    String?
   repliedAt       DateTime?
+  ownerReadAt     DateTime?
   createdAt       DateTime      @default(now())
 
   @@index([serviceCenterId, createdAt])
@@ -427,6 +428,7 @@ model ServiceMessage {
   body            String
   serviceReply    String?
   repliedAt       DateTime?
+  ownerReadAt     DateTime?
   createdAt       DateTime      @default(now())
 
   @@index([serviceCenterId, createdAt])

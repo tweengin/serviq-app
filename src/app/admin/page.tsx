@@ -15,6 +15,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AdminCatalogManager } from "@/components/admin/AdminCatalogManager";
 
@@ -169,7 +170,7 @@ export default async function AdminPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-cloud text-navy">
+    <div className="flex min-h-screen flex-col bg-cloud text-navy">
       <header className="sticky top-0 z-30 border-b border-white/10 bg-navy text-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
@@ -209,7 +210,7 @@ export default async function AdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-electric/10 px-3 py-1 text-xs font-bold text-electric">
             <ShieldAlert className="h-4 w-4" />
@@ -472,6 +473,8 @@ export default async function AdminPage() {
           </div>
         </section>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

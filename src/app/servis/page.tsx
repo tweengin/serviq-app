@@ -23,14 +23,20 @@ import {
   listActiveZeroKnowledgeSessions,
 } from "@/lib/work-order-access";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { ServiceWorkOrderTerminal } from "@/components/service/ServiceWorkOrderTerminal";
 import { ServiceAnalyticsPanel } from "@/components/service/ServiceAnalyticsPanel";
 import { RecallManagerPanel } from "@/components/service/RecallManagerPanel";
 import { ProBenefitsBanner } from "@/components/service/ProBenefitsBanner";
 import { ProGrowthStudioPanel } from "@/components/service/ProGrowthStudioPanel";
+import { ServicePendingAlertBar } from "@/components/service/ServicePendingAlertBar";
 import { CountUp } from "@/components/bits/CountUp";
 import { ShinyText } from "@/components/bits/ShinyText";
+import {
+  buildAdvisorWhatsAppUrl,
+  getAdvisorDisplayPhone,
+} from "@/lib/whatsapp-advisor";
 
 const PRO_STATUS_LABELS: Record<ProApprovalStatus, string> = {
   NONE: "Standart (Basic)",
@@ -231,8 +237,34 @@ export default async function ServisPortalPage() {
       ? "BASIC • Süre doldu"
       : "BASIC";
 
+  const pendingMessages = isPro
+    ? messages
+        .filter((m) => !m.serviceReply)
+        .map((m) => ({
+          id: m.id,
+          senderLabel: maskName(m.sender.fullName),
+          subject: m.subject,
+          body: m.body,
+          createdAt: m.createdAt.toISOString(),
+        }))
+    : [];
+
+  const pendingReviews = isPro
+    ? reviews
+        .filter((r) => !r.serviceReply)
+        .map((r) => ({
+          id: r.id,
+          authorLabel: maskName(r.author.fullName),
+          rating: r.rating,
+          comment: r.comment,
+          createdAt: r.createdAt.toISOString(),
+        }))
+    : [];
+
+  const pendingTotal = pendingMessages.length + pendingReviews.length;
+
   return (
-    <div className="min-h-screen bg-cloud text-navy">
+    <div className="flex min-h-screen flex-col bg-cloud text-navy">
       <header className="sticky top-0 z-30 border-b border-white/10 bg-navy text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
@@ -256,6 +288,19 @@ export default async function ServisPortalPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {pendingTotal > 0 && (
+              <a
+                href="#pro-iletisim-uyari"
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-[#EF4444] px-3 text-xs font-extrabold text-white shadow-sm transition hover:brightness-95"
+              >
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+                </span>
+                <span>{pendingTotal}</span>
+                <span className="hidden sm:inline">Yanıt Bekliyor</span>
+              </a>
+            )}
             {user.role === UserRole.PLATFORM_ADMIN && (
               <Link
                 href="/admin"
@@ -277,7 +322,16 @@ export default async function ServisPortalPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-4 py-8 sm:px-6">
+        {isPro && pendingTotal > 0 && (
+          <div id="pro-iletisim-uyari">
+            <ServicePendingAlertBar
+              pendingMessages={pendingMessages}
+              pendingReviews={pendingReviews}
+            />
+          </div>
+        )}
+
         {/* Service Identity Banner */}
         <section className="relative overflow-hidden rounded-3xl bg-navy p-6 text-white shadow-lg sm:p-8">
           <img
@@ -335,13 +389,33 @@ export default async function ServisPortalPage() {
                     </>
                   ) : null}
                 </span>
+                {isPro && (
+                  <a
+                    href={buildAdvisorWhatsAppUrl("pro_renew", serviceCenter.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Danışman: ${getAdvisorDisplayPhone()}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-digital-green/60 bg-digital-green/20 px-3 text-xs font-extrabold text-white transition hover:bg-digital-green"
+                  >
+                    <span>Üyeliği Uzat / Danışman</span>
+                    <span className="hidden font-mono text-[10px] text-slate-200 sm:inline">
+                      ({getAdvisorDisplayPhone()})
+                    </span>
+                  </a>
+                )}
               </div>
             )}
           </div>
         </section>
 
         {/* Visual PRO Benefits Strip / Upgrade Banner */}
-        {serviceCenter && <ProBenefitsBanner isPro={isPro} />}
+        {serviceCenter && (
+          <ProBenefitsBanner
+            isPro={isPro}
+            serviceName={serviceCenter.name}
+            remainingProDays={remainingProDays}
+          />
+        )}
 
         {/* Camera / OCR + Active Zero-Knowledge Work Orders + 60s Maintenance */}
         {serviceCenter && (
@@ -402,6 +476,8 @@ export default async function ServisPortalPage() {
           />
         )}
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

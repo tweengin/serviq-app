@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Car,
@@ -75,6 +76,9 @@ export function EmailAuthForm({
   const [city, setCity] = useState("İstanbul");
   const [district, setDistrict] = useState("");
   const [tier, setTier] = useState<"BASIC" | "PRO">("PRO");
+  const [acceptedServiceTerms, setAcceptedServiceTerms] = useState(false);
+  const [acceptedOwnerTerms, setAcceptedOwnerTerms] = useState(false);
+  const [ownerOptionalConsent, setOwnerOptionalConsent] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +112,14 @@ export function EmailAuthForm({
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const acceptedTerms =
+      regRole === "SERVICE_ADMIN" ? acceptedServiceTerms : acceptedOwnerTerms;
+
+    if (!acceptedTerms) {
+      setError("Devam etmek için zorunlu onay kutusunu işaretlemelisiniz.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -123,6 +135,8 @@ export function EmailAuthForm({
               city,
               district,
               tier,
+              acceptedTerms: true,
+              optionalConsent: false,
             }
           : {
               role: "OWNER",
@@ -130,6 +144,8 @@ export function EmailAuthForm({
               email: regEmail,
               password: regPassword,
               phone: regPhone,
+              acceptedTerms: true,
+              optionalConsent: ownerOptionalConsent,
             };
 
       const res = await fetch("/api/auth/register", {
@@ -499,13 +515,120 @@ export function EmailAuthForm({
                   </span>
                 </button>
               </div>
+
+              {/* Service Package Info Box */}
+              <div className="rounded-xl border border-electric/25 bg-white p-3 text-[11px] font-medium leading-relaxed text-slate-700">
+                <strong className="text-navy">Paket Bilgilendirmesi:</strong>{" "}
+                PRO servis paketi ilk 90 gün boyunca ücretsiz deneme olarak
+                tanımlanır; pilot/test döneminde ve deneme süresince hiçbir
+                ücret tahsil edilmez. Süre dolduğunda onayınız olmadan otomatik
+                ödeme alınmaz; hesabınız ücretsiz Basic pakete geçer veya
+                dilediğiniz zaman güncel aylık tarife üzerinden PRO aboneliğe
+                geçebilirsiniz.
+              </div>
+            </div>
+          )}
+
+          {/* Mandatory & Optional Consent Checkboxes */}
+          {regRole === "SERVICE_ADMIN" ? (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200 bg-cloud p-3.5 text-xs font-medium leading-relaxed text-navy">
+              <input
+                type="checkbox"
+                checked={acceptedServiceTerms}
+                onChange={(e) => setAcceptedServiceTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-electric"
+              />
+              <span>
+                <Link
+                  href="/yasal/kullanim-kosullari"
+                  target="_blank"
+                  className="font-bold text-electric underline"
+                >
+                  Kullanım Koşullarını
+                </Link>
+                ,{" "}
+                <Link
+                  href="/yasal/kvkk"
+                  target="_blank"
+                  className="font-bold text-electric underline"
+                >
+                  KVKK Aydınlatma Metnini
+                </Link>
+                ,{" "}
+                <Link
+                  href="/yasal/ucretlendirme"
+                  target="_blank"
+                  className="font-bold text-electric underline"
+                >
+                  Ücretlendirme Koşullarını
+                </Link>{" "}
+                ve sistemin şu an Pilot/Test aşamasında olduğunu okudum; servis
+                ekranında araç sahiplerine ait plaka/şase ve kişisel verileri
+                saklamamayı kabul ediyorum.{" "}
+                <strong className="text-[#EF4444]">(Zorunlu)</strong>
+              </span>
+            </label>
+          ) : (
+            <div className="space-y-2.5">
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200 bg-cloud p-3.5 text-xs font-medium leading-relaxed text-navy">
+                <input
+                  type="checkbox"
+                  checked={acceptedOwnerTerms}
+                  onChange={(e) => setAcceptedOwnerTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-electric"
+                />
+                <span>
+                  <Link
+                    href="/yasal/kullanim-kosullari"
+                    target="_blank"
+                    className="font-bold text-electric underline"
+                  >
+                    Kullanım Koşullarını
+                  </Link>{" "}
+                  ve{" "}
+                  <Link
+                    href="/yasal/kvkk"
+                    target="_blank"
+                    className="font-bold text-electric underline"
+                  >
+                    KVKK Aydınlatma Metnini
+                  </Link>{" "}
+                  okudum; platformun şu an Pilot/Test aşamasında olduğunu kabul
+                  ediyorum. (Araç sahipleri için standart kullanım ücretsizdir.){" "}
+                  <strong className="text-[#EF4444]">(Zorunlu)</strong>
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs font-medium leading-relaxed text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={ownerOptionalConsent}
+                  onChange={(e) => setOwnerOptionalConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-digital-green"
+                />
+                <span>
+                  Aracımın teknik bakım geçmişinin (adım, telefonum, plaka ve
+                  şase numaram gizli tutularak) yalnızca servis okutması
+                  sırasında görüntülenmesine ve yalnızca aracıma işlem yapmış
+                  servisin eksik/hatalı işlem geri çağırması için benimle
+                  iletişim kurmasına izin veriyorum.{" "}
+                  <span className="rounded bg-cloud px-1.5 py-0.5 text-[10px] font-bold text-slate-muted">
+                    İsteğe Bağlı
+                  </span>
+                </span>
+              </label>
             </div>
           )}
 
           <button
             type="submit"
-            disabled={loading}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-digital-green px-5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-60"
+            disabled={
+              loading ||
+              !(regRole === "SERVICE_ADMIN"
+                ? acceptedServiceTerms
+                : acceptedOwnerTerms)
+            }
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-digital-green px-5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4" />
             {loading ? "Hesap Oluşturuluyor..." : "Ücretsiz Hesap Oluştur"}

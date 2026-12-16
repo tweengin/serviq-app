@@ -19,7 +19,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { ProcessStoryAnimation } from "@/components/home/ProcessStoryAnimation";
+import { WhatsAppAdvisorFab } from "@/components/home/WhatsAppAdvisorFab";
+import { buildAdvisorWhatsAppUrl } from "@/lib/whatsapp-advisor";
 import { CountUp } from "@/components/bits/CountUp";
 import { RotatingText } from "@/components/bits/RotatingText";
 import { ShinyText } from "@/components/bits/ShinyText";
@@ -583,7 +586,7 @@ export default function LandingPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-digital-green bg-digital-green/20 px-4 py-3.5 lg:col-span-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-digital-green bg-digital-green/20 px-4 py-3.5 lg:col-span-4">
                   <div>
                     <p className="text-sm font-extrabold text-white">
                       Pro (90 Gün Ücretsiz)
@@ -592,12 +595,23 @@ export default function LandingPage() {
                       6 Görsel Gücün Tamamı Açık
                     </p>
                   </div>
-                  <Link
-                    href="/giris?intent=service"
-                    className="inline-flex min-h-10 items-center rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white"
-                  >
-                    Hemen Aç →
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={buildAdvisorWhatsAppUrl("landing_info")}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-extrabold text-white transition hover:bg-white/20"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 text-digital-green" />
+                      WhatsApp Bilgi
+                    </a>
+                    <Link
+                      href="/giris?intent=service"
+                      className="inline-flex min-h-10 items-center rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white"
+                    >
+                      Hemen Aç →
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>
@@ -605,14 +619,9 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
-          <p className="text-xs font-semibold text-slate-muted">
-            SERVIQ © 2026 — Akıllı Servis, Güvenli Yolculuk
-          </p>
-          <SocialLinks tone="light" />
-        </div>
-      </footer>
+      <SiteFooter rightSlot={<SocialLinks tone="light" />} />
+
+      <WhatsAppAdvisorFab />
     </div>
   );
 }

@@ -59,10 +59,7 @@ function buildDerivedTitle(
   selectedNames: string[]
 ): string {
   if (selectedNames.length === 0) return parentName;
-  if (selectedNames.length <= 2) {
-    return `${parentName} — ${selectedNames.join(", ")}`;
-  }
-  return `${parentName} — ${selectedNames[0]}, ${selectedNames[1]} (+${selectedNames.length - 2})`;
+  return `${parentName} — ${selectedNames.join(", ")}`;
 }
 
 export function QuickMaintenanceForm({
@@ -219,7 +216,7 @@ export function QuickMaintenanceForm({
         body: JSON.stringify({
           workOrderSessionId: sessionId,
           categoryId: primaryCategoryId,
-          title: title.trim().slice(0, 120),
+          title: title.trim().slice(0, 300),
           partsSummary: combinedPartsSummary || null,
           description: combinedDescription || null,
           kmAtService: Number(kmAtService),
@@ -373,12 +370,12 @@ export function QuickMaintenanceForm({
                 <label className="block text-xs font-bold text-navy">
                   İşlem Başlığı
                 </label>
-                <input
-                  type="text"
+                <textarea
+                  rows={2}
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
                 />
               </div>
 

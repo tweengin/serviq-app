@@ -61,16 +61,23 @@ export function ProGrowthStudioPanel({
   initialInsurances: InsuranceOptionRow[];
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<
-    "campaigns" | "messages" | "reviews" | "insurances"
-  >("campaigns");
-
   const [campaigns, setCampaigns] =
     useState<ProCampaignRow[]>(initialCampaigns);
   const [messages, setMessages] = useState<ProMessageRow[]>(initialMessages);
   const [reviews, setReviews] = useState<ProReviewRow[]>(initialReviews);
   const [insurances, setInsurances] =
     useState<InsuranceOptionRow[]>(initialInsurances);
+
+  const pendingMsgCount = messages.filter((m) => !m.serviceReply).length;
+  const pendingRevCount = reviews.filter((r) => !r.serviceReply).length;
+
+  const [tab, setTab] = useState<
+    "campaigns" | "messages" | "reviews" | "insurances"
+  >(() => {
+    if (initialMessages.some((m) => !m.serviceReply)) return "messages";
+    if (initialReviews.some((r) => !r.serviceReply)) return "reviews";
+    return "campaigns";
+  });
 
   // New campaign state
   const [title, setTitle] = useState("");
@@ -207,7 +214,10 @@ export function ProGrowthStudioPanel({
   }
 
   return (
-    <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section
+      id="pro-growth-studio"
+      className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-extrabold text-navy">
@@ -233,21 +243,25 @@ export function ProGrowthStudioPanel({
             id: "campaigns" as const,
             label: `Kampanyalar (${campaigns.length})`,
             icon: Megaphone,
+            pending: 0,
           },
           {
             id: "messages" as const,
             label: `Mesajlar (${messages.length})`,
             icon: MessageSquare,
+            pending: pendingMsgCount,
           },
           {
             id: "reviews" as const,
             label: `Yorumlar (${reviews.length})`,
             icon: Star,
+            pending: pendingRevCount,
           },
           {
             id: "insurances" as const,
             label: `Sigorta & Kasko`,
             icon: ShieldCheck,
+            pending: 0,
           },
         ].map((t) => {
           const Icon = t.icon;
@@ -260,11 +274,18 @@ export function ProGrowthStudioPanel({
               className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-extrabold transition ${
                 active
                   ? "border-electric bg-electric text-white"
-                  : "border-slate-200 bg-cloud text-navy hover:border-electric"
+                  : t.pending > 0
+                    ? "border-red-300 bg-red-50/70 text-navy hover:border-electric"
+                    : "border-slate-200 bg-cloud text-navy hover:border-electric"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
               <span className="truncate">{t.label}</span>
+              {t.pending > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {t.pending}
+                </span>
+              )}
             </button>
           );
         })}
@@ -366,15 +387,26 @@ export function ProGrowthStudioPanel({
             messages.map((m) => (
               <div
                 key={m.id}
-                className="space-y-2.5 rounded-2xl border border-slate-200 bg-cloud p-4"
+                className={`space-y-2.5 rounded-2xl border p-4 ${
+                  m.serviceReply
+                    ? "border-slate-200 bg-cloud"
+                    : "border-red-200 border-l-4 border-l-[#EF4444] bg-red-50/40"
+                }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-electric">
                     {m.senderLabel} • {m.subject}
                   </span>
-                  <span className="text-[11px] text-slate-muted">
-                    {new Date(m.createdAt).toLocaleDateString("tr-TR")}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {!m.serviceReply && (
+                      <span className="rounded-full bg-[#EF4444] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                        Yanıt Bekliyor
+                      </span>
+                    )}
+                    <span className="text-[11px] text-slate-muted">
+                      {new Date(m.createdAt).toLocaleDateString("tr-TR")}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-sm font-medium text-navy">{m.body}</p>
 
@@ -424,15 +456,26 @@ export function ProGrowthStudioPanel({
             reviews.map((r) => (
               <div
                 key={r.id}
-                className="space-y-2.5 rounded-2xl border border-slate-200 bg-cloud p-4"
+                className={`space-y-2.5 rounded-2xl border p-4 ${
+                  r.serviceReply
+                    ? "border-slate-200 bg-cloud"
+                    : "border-red-200 border-l-4 border-l-[#EF4444] bg-red-50/40"
+                }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-navy">
                     {r.authorLabel}
                   </span>
-                  <span className="text-xs font-extrabold text-amber-warn">
-                    {r.rating}/5 ★
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {!r.serviceReply && (
+                      <span className="rounded-full bg-[#EF4444] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                        Yanıt Bekliyor
+                      </span>
+                    )}
+                    <span className="text-xs font-extrabold text-amber-warn">
+                      {r.rating}/5 ★
+                    </span>
+                  </div>
                 </div>
                 <p className="text-sm text-navy">{r.comment}</p>
                 {r.serviceReply ? (

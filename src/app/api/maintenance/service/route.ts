@@ -9,7 +9,7 @@ import { isServiceProActive } from "@/lib/work-order-access";
 const serviceMaintenanceSchema = z.object({
   workOrderSessionId: z.string().min(5),
   categoryId: z.string().optional().nullable(),
-  title: z.string().trim().min(2, "İşlem başlığı zorunludur.").max(120),
+  title: z.string().trim().min(2, "İşlem başlığı zorunludur.").max(300),
   description: z.string().trim().max(1000).optional().nullable(),
   partsSummary: z.string().trim().max(500).optional().nullable(),
   kmAtService: z.coerce.number().int().min(0).max(2000000),

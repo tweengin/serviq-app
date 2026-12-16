@@ -6,6 +6,7 @@ import {
   getHomePathForRole,
   PRO_TRIAL_DAYS,
 } from "@/lib/auth";
+import { writeAuditLog } from "@/lib/audit";
 import { hashPassword, normalizeEmail } from "@/lib/password-core";
 import { normalizeTrPhone } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
@@ -22,6 +23,12 @@ const baseFields = {
     .min(2, "Ad soyad en az 2 karakter olmalıdır.")
     .max(80),
   phone: z.string().trim().optional(),
+  acceptedTerms: z
+    .boolean()
+    .refine((v) => v === true, {
+      message: "Devam etmek için yasal onay kutusunu işaretlemelisiniz.",
+    }),
+  optionalConsent: z.boolean().optional().default(false),
 };
 
 const registerSchema = z.discriminatedUnion("role", [
@@ -127,6 +134,19 @@ export async function POST(request: Request) {
       }
 
       return user;
+    });
+
+    await writeAuditLog({
+      actorUserId: createdUser.id,
+      actorRole: createdUser.role,
+      action: "USER_REGISTERED_WITH_CONSENT",
+      targetType: "User",
+      targetId: createdUser.id,
+      metadata: {
+        role: createdUser.role,
+        acceptedTerms: true,
+        optionalConsent: data.optionalConsent,
+      },
     });
 
     await createAuthSession(createdUser.id, request.headers.get("user-agent"));

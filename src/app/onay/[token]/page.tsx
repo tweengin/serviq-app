@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { hashSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { CustomerApprovalClient } from "@/components/approval/CustomerApprovalClient";
 
 export default async function CustomerApprovalPage({
@@ -57,7 +58,7 @@ export default async function CustomerApprovalPage({
   );
 
   return (
-    <div className="min-h-screen bg-cloud text-navy">
+    <div className="flex min-h-screen flex-col bg-cloud text-navy">
       <header className="border-b border-white/10 bg-navy text-white">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3">
           <Link href="/" className="shrink-0">
@@ -73,7 +74,7 @@ export default async function CustomerApprovalPage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 py-8">
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
         {!record || !record.serviceCenter ? (
           <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <AlertTriangle className="mx-auto h-10 w-10 text-amber-warn" />
@@ -117,6 +118,8 @@ export default async function CustomerApprovalPage({
           />
         )}
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

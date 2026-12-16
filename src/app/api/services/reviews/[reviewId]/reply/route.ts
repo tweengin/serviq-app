@@ -53,6 +53,7 @@ export async function POST(
     data: {
       serviceReply: parsed.data.reply,
       repliedAt: new Date(),
+      ownerReadAt: null,
     },
   });
 

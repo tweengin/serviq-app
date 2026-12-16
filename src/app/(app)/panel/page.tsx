@@ -23,36 +23,53 @@ import { resolveVehicleVisual } from "@/lib/vehicle-catalog";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
 import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard";
 import { ServiceActivityChart } from "@/components/vehicle/ServiceActivityChart";
+import { OwnerInboxCard } from "@/components/owner/OwnerInboxCard";
 import { CountUp } from "@/components/bits/CountUp";
+
+export const dynamic = "force-dynamic";
 
 export default async function PanelPage() {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
 
-  const vehicles = await prisma.vehicle.findMany({
-    where: { ownerId: user.id },
-    include: {
-      consents: {
-        where: { scope: ConsentScope.SERVICE_HISTORY_READ },
-        orderBy: { grantedAt: "desc" },
-        take: 1,
-      },
-      plateChangeProposals: {
-        where: { status: PlateChangeStatus.PENDING },
-        include: {
-          proposedByService: { select: { name: true } },
+  const [vehicles, ownerMessages, ownerRepliedReviews] = await Promise.all([
+    prisma.vehicle.findMany({
+      where: { ownerId: user.id },
+      include: {
+        consents: {
+          where: { scope: ConsentScope.SERVICE_HISTORY_READ },
+          orderBy: { grantedAt: "desc" },
+          take: 1,
         },
-        orderBy: { createdAt: "desc" },
-      },
-      maintenanceRecords: {
-        orderBy: { performedAt: "desc" },
-        take: 8,
-        include: {
-          serviceCenter: { select: { name: true } },
+        plateChangeProposals: {
+          where: { status: PlateChangeStatus.PENDING },
+          include: {
+            proposedByService: { select: { name: true } },
+          },
+          orderBy: { createdAt: "desc" },
+        },
+        maintenanceRecords: {
+          orderBy: { performedAt: "desc" },
+          take: 8,
+          include: {
+            serviceCenter: { select: { name: true } },
+          },
         },
       },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.serviceMessage.findMany({
+      where: { senderUserId: user.id },
+      include: { serviceCenter: { select: { name: true } } },
+      orderBy: [{ repliedAt: "desc" }, { createdAt: "desc" }],
+      take: 12,
+    }),
+    prisma.serviceReview.findMany({
+      where: { authorUserId: user.id, serviceReply: { not: null } },
+      include: { serviceCenter: { select: { name: true } } },
+      orderBy: { repliedAt: "desc" },
+      take: 8,
+    }),
+  ]);
 
   const primaryVehicle = vehicles[0] ?? null;
   const ownerPlate = primaryVehicle
@@ -99,6 +116,29 @@ export default async function PanelPage() {
             serviceName={proposal.proposedByService.name}
           />
         ))}
+
+      {/* Prominent Service Replies & Customer Messages Box (Always Top-Visible) */}
+      <OwnerInboxCard
+        initialMessages={ownerMessages.map((m) => ({
+          id: m.id,
+          serviceName: m.serviceCenter.name,
+          subject: m.subject,
+          body: m.body,
+          serviceReply: m.serviceReply,
+          repliedAt: m.repliedAt?.toISOString() ?? null,
+          ownerReadAt: m.ownerReadAt?.toISOString() ?? null,
+          createdAt: m.createdAt.toISOString(),
+        }))}
+        initialRepliedReviews={ownerRepliedReviews.map((r) => ({
+          id: r.id,
+          serviceName: r.serviceCenter.name,
+          rating: r.rating,
+          comment: r.comment,
+          serviceReply: r.serviceReply ?? "",
+          repliedAt: r.repliedAt?.toISOString() ?? null,
+          ownerReadAt: r.ownerReadAt?.toISOString() ?? null,
+        }))}
+      />
 
       {/* Desktop Studio Welcome Banner (matching reference dashboard) */}
       {primaryVehicle && ownerPlate && primaryVisual ? (

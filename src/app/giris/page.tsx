@@ -4,6 +4,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth";
 import { isGoogleOAuthConfigured } from "@/lib/oauth";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { EmailAuthForm } from "@/components/auth/EmailAuthForm";
 
 export default async function GirisPage({
@@ -61,6 +62,8 @@ export default async function GirisPage({
           </div>
         </div>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }
