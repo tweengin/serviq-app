@@ -23,6 +23,7 @@ import { resolveVehicleVisual } from "@/lib/vehicle-catalog";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
 import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard";
 import { ServiceActivityChart } from "@/components/vehicle/ServiceActivityChart";
+import { CountUp } from "@/components/bits/CountUp";
 
 export default async function PanelPage() {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
@@ -124,7 +125,7 @@ export default async function PanelPage() {
                   {primaryVehicle.model}
                 </span>
                 <span className="rounded-xl bg-electric/10 px-3.5 py-2 text-xs font-extrabold text-electric">
-                  {primaryVehicle.currentKm.toLocaleString("tr-TR")} km
+                  <CountUp to={primaryVehicle.currentKm} suffix=" km" />
                 </span>
               </div>
             </div>
@@ -186,7 +187,7 @@ export default async function PanelPage() {
               Kayıtlı Araç
             </p>
             <p className="text-2xl font-extrabold text-navy">
-              {vehicles.length}
+              <CountUp to={vehicles.length} durationMs={650} />
             </p>
           </div>
         </div>
@@ -200,7 +201,7 @@ export default async function PanelPage() {
               Toplam Servis Kaydı
             </p>
             <p className="text-2xl font-extrabold text-navy">
-              {allRecords.length}
+              <CountUp to={allRecords.length} durationMs={700} />
             </p>
           </div>
         </div>
@@ -214,7 +215,7 @@ export default async function PanelPage() {
               Doğrulanmış Kayıt
             </p>
             <p className="text-2xl font-extrabold text-digital-green">
-              %{verifiedPct} Güvenli
+              <CountUp to={verifiedPct} prefix="%" suffix=" Güvenli" />
             </p>
           </div>
         </div>

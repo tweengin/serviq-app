@@ -20,6 +20,11 @@ import {
 } from "lucide-react";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { ProcessStoryAnimation } from "@/components/home/ProcessStoryAnimation";
+import { CountUp } from "@/components/bits/CountUp";
+import { RotatingText } from "@/components/bits/RotatingText";
+import { ShinyText } from "@/components/bits/ShinyText";
+import { SpotlightCard } from "@/components/bits/SpotlightCard";
+import { StarBorder } from "@/components/bits/StarBorder";
 
 function SocialLinks({ tone = "dark" }: { tone?: "dark" | "light" }) {
   const btnClass =
@@ -123,7 +128,14 @@ export default function LandingPage() {
 
             <h1 className="text-4xl font-extrabold tracking-tight text-navy sm:text-5xl sm:leading-[1.08]">
               Akıllı Servis,
-              <span className="block text-electric">Güvenli Yolculuk.</span>
+              <RotatingText
+                texts={[
+                  "Güvenli Yolculuk.",
+                  "Doğrulanmış Geçmiş.",
+                  "Sıfır Bilgi Gizlilik.",
+                ]}
+                className="block text-electric"
+              />
             </h1>
 
             <p className="max-w-lg text-base font-medium leading-relaxed text-slate-muted sm:text-lg">
@@ -202,7 +214,7 @@ export default function LandingPage() {
                       Volkswagen Golf
                     </p>
                     <p className="text-sm font-semibold text-slate-muted">
-                      34 *** 26 • 54.200 km
+                      34 *** 26 • <CountUp to={54200} suffix=" km" />
                     </p>
                   </div>
                   <span className="rounded-xl bg-electric/10 px-3 py-1.5 text-xs font-extrabold text-electric">
@@ -223,7 +235,7 @@ export default function LandingPage() {
                     </div>
                   </div>
                   <span className="rounded-full bg-amber-warn px-3 py-1 text-xs font-extrabold text-white">
-                    5.800 km
+                    <CountUp to={5800} suffix=" km" />
                   </span>
                 </div>
 
@@ -319,7 +331,7 @@ export default function LandingPage() {
                 <div className="space-y-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-electric px-4 py-1.5 text-xs font-extrabold text-white">
                     <Sparkles className="h-4 w-4" />
-                    PRO PAKET • İLK 90 GÜN ÜCRETSİZ
+                    <ShinyText text="PRO PAKET • İLK 90 GÜN ÜCRETSİZ" />
                   </span>
                   <h2 className="text-2xl font-extrabold sm:text-4xl">
                     Servisiniz İçin Görerek Anlaşılan Güç
@@ -329,19 +341,24 @@ export default function LandingPage() {
                   </p>
                 </div>
 
-                <Link
-                  href="/giris?intent=service"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-6 text-sm font-extrabold text-white shadow-lg transition hover:brightness-95"
-                >
-                  90 Gün Ücretsiz Pro Başlat
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                <StarBorder color="#13B88A">
+                  <Link
+                    href="/giris?intent=service"
+                    className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-digital-green px-6 text-sm font-extrabold text-white shadow-lg transition hover:brightness-95"
+                  >
+                    90 Gün Ücretsiz Pro Başlat
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </StarBorder>
               </div>
 
               {/* 6 Visual Bento UI Mockup Cards */}
               <div className="grid gap-4 lg:grid-cols-12">
                 {/* Card 1 (Wide): Incoming Vehicle's Full History */}
-                <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-6">
+                <SpotlightCard
+                  spotlightColor="rgba(36, 87, 230, 0.28)"
+                  className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-6"
+                >
                   <div>
                     <div className="flex items-center gap-2.5">
                       <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-electric text-white">
@@ -376,10 +393,13 @@ export default function LandingPage() {
                       <span className="text-electric">Ağ Kaydı</span>
                     </div>
                   </div>
-                </div>
+                </SpotlightCard>
 
                 {/* Card 2 (Wide): Create Campaigns */}
-                <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-6">
+                <SpotlightCard
+                  spotlightColor="rgba(245, 158, 11, 0.24)"
+                  className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-6"
+                >
                   <div>
                     <div className="flex items-center gap-2.5">
                       <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-warn text-white">
@@ -412,10 +432,13 @@ export default function LandingPage() {
                       Motor yağı, filtre seti ve antifriz kontrolü dahil
                     </p>
                   </div>
-                </div>
+                </SpotlightCard>
 
                 {/* Card 3: Insurance / Kasko Partners */}
-                <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-4">
+                <SpotlightCard
+                  spotlightColor="rgba(19, 184, 138, 0.24)"
+                  className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-4"
+                >
                   <div>
                     <div className="flex items-center gap-2.5">
                       <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-digital-green text-white">
@@ -444,10 +467,13 @@ export default function LandingPage() {
                       )
                     )}
                   </div>
-                </div>
+                </SpotlightCard>
 
                 {/* Card 4: Customer Reviews + Workshop Reply */}
-                <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-4">
+                <SpotlightCard
+                  spotlightColor="rgba(36, 87, 230, 0.28)"
+                  className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-4"
+                >
                   <div>
                     <div className="flex items-center gap-2.5">
                       <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-electric text-white">
@@ -482,10 +508,13 @@ export default function LandingPage() {
                       </span>
                     </div>
                   </div>
-                </div>
+                </SpotlightCard>
 
                 {/* Card 5: Direct Customer Messages */}
-                <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-4">
+                <SpotlightCard
+                  spotlightColor="rgba(19, 184, 138, 0.24)"
+                  className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:col-span-4"
+                >
                   <div>
                     <div className="flex items-center gap-2.5">
                       <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-digital-green text-white">
@@ -517,12 +546,15 @@ export default function LandingPage() {
                       Tek Tık Yanıtla
                     </span>
                   </div>
-                </div>
+                </SpotlightCard>
               </div>
 
               {/* Card 6 Highlight Strip: WhatsApp + Recall + Basic vs Pro */}
               <div className="grid gap-4 border-t border-white/15 pt-6 lg:grid-cols-12">
-                <div className="flex items-center gap-3.5 rounded-2xl border border-white/15 bg-white/10 p-4 lg:col-span-5">
+                <SpotlightCard
+                  spotlightColor="rgba(19, 184, 138, 0.24)"
+                  className="flex items-center gap-3.5 rounded-2xl border border-white/15 bg-white/10 p-4 lg:col-span-5"
+                >
                   <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-digital-green text-white">
                     <BellRing className="h-5 w-5" />
                   </div>
@@ -535,7 +567,7 @@ export default function LandingPage() {
                       tek tık davet.
                     </p>
                   </div>
-                </div>
+                </SpotlightCard>
 
                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/5 px-4 py-3.5 lg:col-span-3">
                   <div>

@@ -40,3 +40,68 @@
 .serviq-card {
   box-shadow: 0 10px 30px -14px rgba(16, 26, 43, 0.10);
 }
+
+@keyframes serviq-shine {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+.serviq-shiny-text {
+  background-image: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.88) 36%,
+    rgba(255, 255, 255, 1) 50%,
+    rgba(255, 255, 255, 0.88) 64%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: serviq-shine 4.8s ease-in-out infinite;
+}
+
+@keyframes serviq-star-bottom {
+  0% {
+    transform: translate(0%, 0%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-100%, 0%);
+    opacity: 0.15;
+  }
+}
+
+@keyframes serviq-star-top {
+  0% {
+    transform: translate(0%, 0%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(100%, 0%);
+    opacity: 0.15;
+  }
+}
+
+.serviq-star-bottom {
+  animation: serviq-star-bottom 4.2s linear infinite alternate;
+}
+
+.serviq-star-top {
+  animation: serviq-star-top 4.2s linear infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .serviq-shiny-text {
+    animation: none;
+    color: #ffffff;
+    background-image: none;
+  }
+  .serviq-star-bottom,
+  .serviq-star-top {
+    animation: none;
+  }
+}

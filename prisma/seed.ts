@@ -28,88 +28,99 @@ const TURKEY_INSURANCE_COMPANIES = [
   { name: "Ray Sigorta", code: "RAY" },
 ] as const;
 
-const MAINTENANCE_CATEGORIES = [
+interface SeedChildCategory {
+  slug: string;
+  name: string;
+}
+
+interface SeedParentCategory {
+  slug: string;
+  name: string;
+  description: string;
+  defaultIntervalKm: number | null;
+  defaultIntervalMonths: number | null;
+  allowFreeText: boolean;
+  sortOrder: number;
+  children: SeedChildCategory[];
+}
+
+const MAINTENANCE_CATEGORY_TREE: SeedParentCategory[] = [
   {
     slug: "periyodik-bakim",
     name: "Periyodik Bakım",
-    description: "Kilometre ve yıl bazlı standart üretici periyodik bakımı",
+    description: "Motor yağı, filtreler, sıvı ve standart üretici bakımı",
     defaultIntervalKm: 15000,
     defaultIntervalMonths: 12,
+    allowFreeText: false,
     sortOrder: 1,
+    children: [
+      { slug: "motor-yagi-degisimi", name: "Motor Yağı Değişimi" },
+      { slug: "yag-filtresi", name: "Yağ Filtresi" },
+      { slug: "hava-filtresi", name: "Hava Filtresi" },
+      { slug: "polen-filtresi", name: "Polen Filtresi" },
+      { slug: "yakit-filtresi", name: "Yakıt Filtresi" },
+      { slug: "sivi-antifriz-kontrolu", name: "Sıvı & Antifriz Kontrolü" },
+    ],
   },
   {
-    slug: "yag-filtre",
-    name: "Motor Yağı & Filtre Değişimi",
-    description: "Motor yağı, yağ, hava, yakıt ve polen filtresi değişimleri",
-    defaultIntervalKm: 10000,
-    defaultIntervalMonths: 12,
-    sortOrder: 2,
-  },
-  {
-    slug: "fren-sistemi",
-    name: "Fren Sistemi (Balata / Disk / Hidrolik)",
-    description: "Ön-arka balata, disk değişimi ve fren hidroliği kontrolü",
-    defaultIntervalKm: 30000,
-    defaultIntervalMonths: 24,
-    sortOrder: 3,
-  },
-  {
-    slug: "triger-kayis",
-    name: "Triger & V Kayışı Seti",
-    description: "Triger kayışı/zinciri, devirdaim ve gergi bilyası bakımı",
-    defaultIntervalKm: 90000,
-    defaultIntervalMonths: 60,
-    sortOrder: 4,
-  },
-  {
-    slug: "lastik-rot-balans",
-    name: "Lastik & Rot-Balans",
-    description: "Mevsimlik lastik değişimi, rot ve balans ayarları",
-    defaultIntervalKm: 15000,
-    defaultIntervalMonths: 12,
-    sortOrder: 5,
-  },
-  {
-    slug: "aku-elektrik",
-    name: "Akü & Elektrik Sistemi",
-    description: "Akü değişimi, alternatör, marş motoru ve aydınlatma",
-    defaultIntervalKm: null,
-    defaultIntervalMonths: 36,
-    sortOrder: 6,
-  },
-  {
-    slug: "klima-bakim",
-    name: "Klima Gazı & Dezenfeksiyon",
-    description: "Klima gaz dolumu, kompresör kontrolü ve ozon temizliği",
-    defaultIntervalKm: 20000,
-    defaultIntervalMonths: 12,
-    sortOrder: 7,
-  },
-  {
-    slug: "sanziman-bakim",
-    name: "Şanzıman & Kavrama Bakımı",
-    description: "Otomatik/manuel şanzıman yağı, mekatronik ve baskı-balata",
+    slug: "agir-bakim",
+    name: "Ağır Bakım",
+    description: "Triger, V kayışı, fren sistemi, debriyaj ve süspansiyon",
     defaultIntervalKm: 60000,
     defaultIntervalMonths: 48,
-    sortOrder: 8,
+    allowFreeText: false,
+    sortOrder: 2,
+    children: [
+      { slug: "triger-zincir-seti", name: "Triger Kayışı / Zincir Seti" },
+      { slug: "v-kayisi", name: "V Kayışı" },
+      { slug: "fren-balata-disk", name: "Fren Balatası / Disk" },
+      { slug: "debriyaj-baski-balata", name: "Debriyaj / Baskı Balata" },
+      { slug: "suspansiyon-amortisor", name: "Süspansiyon / Amortisör" },
+    ],
   },
   {
-    slug: "on-duzen-suspansiyon",
-    name: "Ön Düzen & Süspansiyon",
-    description: "Amortisör, salıncak, rotil ve Z-rot kontrolleri",
-    defaultIntervalKm: 40000,
-    defaultIntervalMonths: 24,
-    sortOrder: 9,
+    slug: "degisim",
+    name: "Değişim",
+    description: "Lastik, akü, cam, silecek ve aydınlatma parça değişimleri",
+    defaultIntervalKm: null,
+    defaultIntervalMonths: null,
+    allowFreeText: false,
+    sortOrder: 3,
+    children: [
+      { slug: "lastik-degisimi", name: "Lastik Değişimi" },
+      { slug: "aku-degisimi", name: "Akü Değişimi" },
+      { slug: "on-yan-cam", name: "Ön / Yan Cam" },
+      { slug: "silecek-aydinlatma", name: "Silecek & Aydınlatma" },
+    ],
   },
   {
-    slug: "ekspertiz-genel-kontrol",
-    name: "Genel Kontrol & Diagnostik",
-    description: "OBD arıza tespiti, mevsimlik veya uzun yol öncesi kontrol",
-    defaultIntervalKm: 15000,
-    defaultIntervalMonths: 12,
-    sortOrder: 10,
+    slug: "ariza",
+    name: "Arıza",
+    description: "Arıza tespiti, teşhis ve onarım çözümleri",
+    defaultIntervalKm: null,
+    defaultIntervalMonths: null,
+    allowFreeText: true,
+    sortOrder: 4,
+    children: [
+      { slug: "sanziman-arizasi", name: "Şanzıman Arızası" },
+      { slug: "motor-arizasi", name: "Motor Arızası" },
+      { slug: "elektrik-elektronik-ariza", name: "Elektrik / Elektronik Arıza" },
+      { slug: "klima-sogutma-ariza", name: "Klima / Soğutma Arızası" },
+    ],
   },
-] as const;
+];
+
+const LEGACY_FLAT_CATEGORY_SLUGS = [
+  "yag-filtre",
+  "fren-sistemi",
+  "triger-kayis",
+  "lastik-rot-balans",
+  "aku-elektrik",
+  "klima-bakim",
+  "sanziman-bakim",
+  "on-duzen-suspansiyon",
+  "ekspertiz-genel-kontrol",
+];
 
 function currentPeriodMonth(): string {
   const now = new Date();
@@ -135,20 +146,59 @@ async function main() {
     });
   }
 
-  for (const category of MAINTENANCE_CATEGORIES) {
-    await prisma.maintenanceCategory.upsert({
-      where: { slug: category.slug },
+  for (const parentCat of MAINTENANCE_CATEGORY_TREE) {
+    const parentRecord = await prisma.maintenanceCategory.upsert({
+      where: { slug: parentCat.slug },
       update: {
-        name: category.name,
-        description: category.description,
-        defaultIntervalKm: category.defaultIntervalKm,
-        defaultIntervalMonths: category.defaultIntervalMonths,
-        sortOrder: category.sortOrder,
+        parentId: null,
+        name: parentCat.name,
+        description: parentCat.description,
+        defaultIntervalKm: parentCat.defaultIntervalKm,
+        defaultIntervalMonths: parentCat.defaultIntervalMonths,
+        allowFreeText: parentCat.allowFreeText,
+        sortOrder: parentCat.sortOrder,
         isActive: true,
       },
-      create: category,
+      create: {
+        parentId: null,
+        slug: parentCat.slug,
+        name: parentCat.name,
+        description: parentCat.description,
+        defaultIntervalKm: parentCat.defaultIntervalKm,
+        defaultIntervalMonths: parentCat.defaultIntervalMonths,
+        allowFreeText: parentCat.allowFreeText,
+        sortOrder: parentCat.sortOrder,
+        isActive: true,
+      },
     });
+
+    for (let idx = 0; idx < parentCat.children.length; idx++) {
+      const child = parentCat.children[idx];
+      await prisma.maintenanceCategory.upsert({
+        where: { slug: child.slug },
+        update: {
+          parentId: parentRecord.id,
+          name: child.name,
+          allowFreeText: parentCat.allowFreeText,
+          sortOrder: idx + 1,
+          isActive: true,
+        },
+        create: {
+          parentId: parentRecord.id,
+          slug: child.slug,
+          name: child.name,
+          allowFreeText: parentCat.allowFreeText,
+          sortOrder: idx + 1,
+          isActive: true,
+        },
+      });
+    }
   }
+
+  await prisma.maintenanceCategory.updateMany({
+    where: { slug: { in: LEGACY_FLAT_CATEGORY_SLUGS } },
+    data: { isActive: false },
+  });
 
   const superAdmin = await prisma.user.upsert({
     where: { phone: "+905000000001" },
@@ -382,10 +432,10 @@ async function main() {
     where: { slug: "periyodik-bakim" },
   });
   const catFren = await prisma.maintenanceCategory.findUnique({
-    where: { slug: "fren-sistemi" },
+    where: { slug: "fren-balata-disk" },
   });
   const catKlima = await prisma.maintenanceCategory.findUnique({
-    where: { slug: "klima-bakim" },
+    where: { slug: "klima-sogutma-ariza" },
   });
 
   await prisma.maintenanceRecord.upsert({
@@ -684,7 +734,11 @@ async function main() {
 
   console.log("SERVIQ seed completed:", {
     insuranceCompanies: TURKEY_INSURANCE_COMPANIES.length,
-    maintenanceCategories: MAINTENANCE_CATEGORIES.length,
+    parentCategories: MAINTENANCE_CATEGORY_TREE.length,
+    childCategories: MAINTENANCE_CATEGORY_TREE.reduce(
+      (sum, p) => sum + p.children.length,
+      0
+    ),
     superAdminPhone: superAdmin.phone,
     proPilotService: pilotService.name,
     basicPilotService: basicService.name,

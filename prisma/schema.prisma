@@ -172,16 +172,22 @@ model WorkOrderSession {
 }
 
 model MaintenanceCategory {
-  id                    String              @id @default(cuid())
-  slug                  String              @unique
+  id                    String                @id @default(cuid())
+  parentId              String?
+  parent                MaintenanceCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children              MaintenanceCategory[] @relation("CategoryHierarchy")
+  slug                  String                @unique
   name                  String
   description           String?
   defaultIntervalKm     Int?
   defaultIntervalMonths Int?
-  sortOrder             Int                 @default(0)
-  isActive              Boolean             @default(true)
-  createdAt             DateTime            @default(now())
+  allowFreeText         Boolean               @default(false)
+  sortOrder             Int                   @default(0)
+  isActive              Boolean               @default(true)
+  createdAt             DateTime              @default(now())
   maintenanceRecords    MaintenanceRecord[]
+
+  @@index([parentId, sortOrder])
 }
 
 model MaintenanceRecord {

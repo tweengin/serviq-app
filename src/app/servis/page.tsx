@@ -29,6 +29,8 @@ import { ServiceAnalyticsPanel } from "@/components/service/ServiceAnalyticsPane
 import { RecallManagerPanel } from "@/components/service/RecallManagerPanel";
 import { ProBenefitsBanner } from "@/components/service/ProBenefitsBanner";
 import { ProGrowthStudioPanel } from "@/components/service/ProGrowthStudioPanel";
+import { CountUp } from "@/components/bits/CountUp";
+import { ShinyText } from "@/components/bits/ShinyText";
 
 const PRO_STATUS_LABELS: Record<ProApprovalStatus, string> = {
   NONE: "Standart (Basic)",
@@ -71,13 +73,25 @@ export default async function ServisPortalPage() {
     partnerLinks,
   ] = await Promise.all([
     prisma.maintenanceCategory.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: "asc" },
+      where: { isActive: true, parentId: null },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
         id: true,
         slug: true,
         name: true,
         defaultIntervalKm: true,
+        allowFreeText: true,
+        children: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            defaultIntervalKm: true,
+            allowFreeText: true,
+          },
+        },
       },
     }),
     serviceCenter
@@ -300,17 +314,26 @@ export default async function ServisPortalPage() {
                   }`}
                 >
                   {serviceCenter.tier === ServiceTier.PRO ? (
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <ShinyText text={`${serviceCenter.tier} PAKET`} />
+                    </>
                   ) : (
-                    <Wrench className="h-3.5 w-3.5" />
+                    <>
+                      <Wrench className="h-3.5 w-3.5" />
+                      <span>{serviceCenter.tier} PAKET</span>
+                    </>
                   )}
-                  {serviceCenter.tier} PAKET
                 </span>
                 <span className="text-xs font-semibold text-slate-200">
                   {PRO_STATUS_LABELS[serviceCenter.proStatus]}
-                  {remainingProDays !== null && activeProEndLabel
-                    ? ` (${remainingProDays} gün kaldı • Bitiş: ${activeProEndLabel})`
-                    : ""}
+                  {remainingProDays !== null && activeProEndLabel ? (
+                    <>
+                      {" "}
+                      (<CountUp to={remainingProDays} durationMs={650} /> gün
+                      kaldı • Bitiş: {activeProEndLabel})
+                    </>
+                  ) : null}
                 </span>
               </div>
             )}

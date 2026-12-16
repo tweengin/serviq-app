@@ -43,8 +43,8 @@ export default async function AraclarimPage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.maintenanceCategory.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: "asc" },
+      where: { isActive: true, parentId: null },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
         id: true,
         slug: true,

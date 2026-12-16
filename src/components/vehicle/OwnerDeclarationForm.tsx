@@ -11,13 +11,19 @@ import {
   X,
 } from "lucide-react";
 import { compressAndUploadEvidence } from "@/lib/image-compress";
-import type { CategoryOption } from "@/components/service/QuickMaintenanceForm";
+
+export interface OwnerCategoryOption {
+  id: string;
+  slug: string;
+  name: string;
+  defaultIntervalKm: number | null;
+}
 
 interface OwnerDeclarationFormProps {
   vehicleId: string;
   vehicleLabel: string;
   currentKm: number;
-  categories: CategoryOption[];
+  categories: OwnerCategoryOption[];
 }
 
 export function OwnerDeclarationForm({

@@ -4,6 +4,7 @@ import {
   resolveVehicleVisual,
   type StudioBodyType,
 } from "@/lib/vehicle-catalog";
+import { CountUp } from "@/components/bits/CountUp";
 
 interface VehicleHeroCardProps {
   brand: string;
@@ -89,7 +90,7 @@ export function VehicleHeroCard({
                 </span>
               )}
               <span>•</span>
-              <span>{currentKm.toLocaleString("tr-TR")} km</span>
+              <CountUp to={currentKm} suffix=" km" />
             </div>
           </div>
         </div>
@@ -128,7 +129,7 @@ export function VehicleHeroCard({
                   : "border border-slate-200 bg-white text-navy"
               }`}
             >
-              {remainingKm.toLocaleString("tr-TR")} km kaldı
+              <CountUp to={remainingKm} suffix=" km kaldı" />
             </span>
           )}
         </div>

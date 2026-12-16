@@ -6,6 +6,7 @@ import type {
   AnalyticsRange,
   AnonymizedServiceReport,
 } from "@/lib/service-analytics";
+import { CountUp } from "@/components/bits/CountUp";
 
 const RANGE_TABS: Array<{ id: AnalyticsRange; label: string }> = [
   { id: "daily", label: "Günlük" },
@@ -95,7 +96,7 @@ export function ServiceAnalyticsPanel({
             Dönem İşlemi
           </p>
           <p className="mt-1 text-2xl font-extrabold text-navy">
-            {report.totalOperations}
+            <CountUp to={report.totalOperations} durationMs={700} />
           </p>
         </div>
         <div className="rounded-2xl border border-slate-100 bg-cloud p-4">
@@ -103,7 +104,10 @@ export function ServiceAnalyticsPanel({
             Aylık Doğrulanan
           </p>
           <p className="mt-1 text-2xl font-extrabold text-digital-green">
-            {report.monthlySummary?.verifiedRecordsCount ?? 0}
+            <CountUp
+              to={report.monthlySummary?.verifiedRecordsCount ?? 0}
+              durationMs={700}
+            />
           </p>
         </div>
         <div className="rounded-2xl border border-slate-100 bg-cloud p-4">
@@ -111,15 +115,17 @@ export function ServiceAnalyticsPanel({
             KM Uyarı Sayısı
           </p>
           <p className="mt-1 text-2xl font-extrabold text-amber-warn">
-            {report.kmWarningCount}
+            <CountUp to={report.kmWarningCount} durationMs={650} />
           </p>
         </div>
         <div className="rounded-2xl border border-slate-100 bg-cloud p-4">
           <p className="text-xs font-semibold text-slate-muted">Ort. KM</p>
           <p className="mt-1 text-2xl font-extrabold text-navy">
-            {report.monthlySummary?.avgVehicleKm
-              ? report.monthlySummary.avgVehicleKm.toLocaleString("tr-TR")
-              : "—"}
+            {report.monthlySummary?.avgVehicleKm ? (
+              <CountUp to={report.monthlySummary.avgVehicleKm} />
+            ) : (
+              "—"
+            )}
           </p>
         </div>
       </div>

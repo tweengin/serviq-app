@@ -5,7 +5,6 @@ import {
   CalendarPlus,
   CheckCircle2,
   FileSearch,
-  Plus,
   ShieldAlert,
   Sparkles,
   Users,
@@ -17,6 +16,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { AdminCatalogManager } from "@/components/admin/AdminCatalogManager";
 
 async function updateServiceProStatus(formData: FormData) {
   "use server";
@@ -135,126 +135,6 @@ async function setManualProUntil(formData: FormData) {
   revalidatePath("/servisler");
 }
 
-async function toggleInsuranceActive(formData: FormData) {
-  "use server";
-  const admin = await requireUser([UserRole.PLATFORM_ADMIN]);
-  const id = String(formData.get("id") ?? "");
-  const nextActive = formData.get("nextActive") === "true";
-  if (!id) return;
-
-  await prisma.insuranceCompany.update({
-    where: { id },
-    data: { isActive: nextActive },
-  });
-
-  await writeAuditLog({
-    actorUserId: admin.id,
-    actorRole: admin.role,
-    action: "ADMIN_INSURANCE_TOGGLED",
-    targetType: "InsuranceCompany",
-    targetId: id,
-    metadata: { isActive: nextActive },
-  });
-
-  revalidatePath("/admin");
-}
-
-async function createInsuranceCompany(formData: FormData) {
-  "use server";
-  const admin = await requireUser([UserRole.PLATFORM_ADMIN]);
-  const name = String(formData.get("name") ?? "").trim();
-  const code = String(formData.get("code") ?? "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_]/g, "_");
-
-  if (name.length < 2 || code.length < 2) return;
-
-  const created = await prisma.insuranceCompany.upsert({
-    where: { code },
-    update: { name, isActive: true },
-    create: { name, code, offersKasko: true, offersTrafik: true, isActive: true },
-  });
-
-  await writeAuditLog({
-    actorUserId: admin.id,
-    actorRole: admin.role,
-    action: "ADMIN_INSURANCE_UPSERTED",
-    targetType: "InsuranceCompany",
-    targetId: created.id,
-    metadata: { name, code },
-  });
-
-  revalidatePath("/admin");
-}
-
-async function toggleCategoryActive(formData: FormData) {
-  "use server";
-  const admin = await requireUser([UserRole.PLATFORM_ADMIN]);
-  const id = String(formData.get("id") ?? "");
-  const nextActive = formData.get("nextActive") === "true";
-  if (!id) return;
-
-  await prisma.maintenanceCategory.update({
-    where: { id },
-    data: { isActive: nextActive },
-  });
-
-  await writeAuditLog({
-    actorUserId: admin.id,
-    actorRole: admin.role,
-    action: "ADMIN_CATEGORY_TOGGLED",
-    targetType: "MaintenanceCategory",
-    targetId: id,
-    metadata: { isActive: nextActive },
-  });
-
-  revalidatePath("/admin");
-}
-
-async function createMaintenanceCategory(formData: FormData) {
-  "use server";
-  const admin = await requireUser([UserRole.PLATFORM_ADMIN]);
-  const name = String(formData.get("name") ?? "").trim();
-  const slug = String(formData.get("slug") ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, "-");
-  const kmRaw = Number(formData.get("defaultIntervalKm") ?? 0);
-  const monthsRaw = Number(formData.get("defaultIntervalMonths") ?? 0);
-
-  if (name.length < 2 || slug.length < 2) return;
-
-  const created = await prisma.maintenanceCategory.upsert({
-    where: { slug },
-    update: {
-      name,
-      defaultIntervalKm: kmRaw > 0 ? kmRaw : null,
-      defaultIntervalMonths: monthsRaw > 0 ? monthsRaw : null,
-      isActive: true,
-    },
-    create: {
-      name,
-      slug,
-      defaultIntervalKm: kmRaw > 0 ? kmRaw : null,
-      defaultIntervalMonths: monthsRaw > 0 ? monthsRaw : null,
-      sortOrder: 99,
-      isActive: true,
-    },
-  });
-
-  await writeAuditLog({
-    actorUserId: admin.id,
-    actorRole: admin.role,
-    action: "ADMIN_CATEGORY_UPSERTED",
-    targetType: "MaintenanceCategory",
-    targetId: created.id,
-    metadata: { name, slug },
-  });
-
-  revalidatePath("/admin");
-}
-
 export default async function AdminPage() {
   const user = await requireUser([UserRole.PLATFORM_ADMIN]);
 
@@ -272,8 +152,14 @@ export default async function AdminPage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.user.count(),
-    prisma.insuranceCompany.findMany({ orderBy: { name: "asc" } }),
-    prisma.maintenanceCategory.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.insuranceCompany.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { servicePartners: true } } },
+    }),
+    prisma.maintenanceCategory.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { _count: { select: { maintenanceRecords: true } } },
+    }),
     prisma.vehicleConsent.count(),
     prisma.recallRequest.count(),
     prisma.auditLog.findMany({
@@ -517,153 +403,29 @@ export default async function AdminPage() {
           </div>
         </section>
 
-        {/* Insurance & Maintenance Categories Management */}
-        <section className="grid gap-6 lg:grid-cols-2">
-          {/* Insurance Companies */}
-          <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-extrabold text-navy">
-              Sigorta / Kasko Firmaları ({insuranceCompanies.length})
-            </h2>
-
-            <form
-              action={createInsuranceCompany}
-              className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-            >
-              <input
-                type="text"
-                name="name"
-                required
-                placeholder="Firma Adı"
-                className="min-h-12 rounded-xl border border-slate-300 px-3 text-xs font-semibold"
-              />
-              <input
-                type="text"
-                name="code"
-                required
-                placeholder="KOD (Örn. ZURICH)"
-                className="min-h-12 rounded-xl border border-slate-300 px-3 font-mono text-xs font-bold uppercase"
-              />
-              <button
-                type="submit"
-                className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-electric px-4 text-xs font-bold text-white"
-              >
-                <Plus className="h-4 w-4" />
-                Ekle
-              </button>
-            </form>
-
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-              {insuranceCompanies.map((ins) => (
-                <div
-                  key={ins.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-100 bg-cloud px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-navy">{ins.name}</span>
-                    <span className="ml-2 font-mono text-[11px] text-slate-muted">
-                      {ins.code}
-                    </span>
-                  </div>
-                  <form action={toggleInsuranceActive}>
-                    <input type="hidden" name="id" value={ins.id} />
-                    <input
-                      type="hidden"
-                      name="nextActive"
-                      value={String(!ins.isActive)}
-                    />
-                    <button
-                      type="submit"
-                      className={`min-h-9 rounded-lg px-3 font-bold ${
-                        ins.isActive
-                          ? "bg-digital-green/15 text-navy"
-                          : "bg-slate-200 text-slate-muted"
-                      }`}
-                    >
-                      {ins.isActive ? "Aktif" : "Pasif"}
-                    </button>
-                  </form>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Maintenance Categories */}
-          <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-extrabold text-navy">
-              Standart Bakım Kategorileri ({categories.length})
-            </h2>
-
-            <form
-              action={createMaintenanceCategory}
-              className="grid grid-cols-2 gap-2"
-            >
-              <input
-                type="text"
-                name="name"
-                required
-                placeholder="Kategori Adı"
-                className="min-h-12 rounded-xl border border-slate-300 px-3 text-xs font-semibold"
-              />
-              <input
-                type="text"
-                name="slug"
-                required
-                placeholder="slug (ornek-bakim)"
-                className="min-h-12 rounded-xl border border-slate-300 px-3 font-mono text-xs font-semibold"
-              />
-              <input
-                type="number"
-                name="defaultIntervalKm"
-                placeholder="Varsayılan KM"
-                className="min-h-12 rounded-xl border border-slate-300 px-3 text-xs font-semibold"
-              />
-              <button
-                type="submit"
-                className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-navy px-4 text-xs font-bold text-white"
-              >
-                <Plus className="h-4 w-4" />
-                Kategori Ekle
-              </button>
-            </form>
-
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-              {categories.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-100 bg-cloud px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-navy">{cat.name}</p>
-                    <p className="text-[11px] text-slate-muted">
-                      {cat.slug}
-                      {cat.defaultIntervalKm
-                        ? ` • ${cat.defaultIntervalKm.toLocaleString("tr-TR")} km`
-                        : ""}
-                    </p>
-                  </div>
-                  <form action={toggleCategoryActive}>
-                    <input type="hidden" name="id" value={cat.id} />
-                    <input
-                      type="hidden"
-                      name="nextActive"
-                      value={String(!cat.isActive)}
-                    />
-                    <button
-                      type="submit"
-                      className={`min-h-9 rounded-lg px-3 font-bold ${
-                        cat.isActive
-                          ? "bg-digital-green/15 text-navy"
-                          : "bg-slate-200 text-slate-muted"
-                      }`}
-                    >
-                      {cat.isActive ? "Aktif" : "Pasif"}
-                    </button>
-                  </form>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+        {/* Insurance & Maintenance Categories Management (Full CRUD + Auto-Archive) */}
+        <AdminCatalogManager
+          categories={categories.map((c) => ({
+            id: c.id,
+            parentId: c.parentId,
+            slug: c.slug,
+            name: c.name,
+            defaultIntervalKm: c.defaultIntervalKm,
+            allowFreeText: c.allowFreeText,
+            sortOrder: c.sortOrder,
+            isActive: c.isActive,
+            recordsCount: c._count.maintenanceRecords,
+          }))}
+          insuranceCompanies={insuranceCompanies.map((ins) => ({
+            id: ins.id,
+            name: ins.name,
+            code: ins.code,
+            offersKasko: ins.offersKasko,
+            offersTrafik: ins.offersTrafik,
+            isActive: ins.isActive,
+            partnersCount: ins._count.servicePartners,
+          }))}
+        />
 
         {/* AuditLogs */}
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">

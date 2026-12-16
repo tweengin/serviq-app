@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Sparkles,
 } from "lucide-react";
+import { ShinyText } from "@/components/bits/ShinyText";
 
 export function ProBenefitsBanner({ isPro }: { isPro: boolean }) {
   const features = [
@@ -71,7 +72,7 @@ export function ProBenefitsBanner({ isPro }: { isPro: boolean }) {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-electric px-3 py-1 text-xs font-extrabold text-white">
               <Sparkles className="h-3.5 w-3.5" />
-              PRO PAKET AVANTAJLARI
+              <ShinyText text="PRO PAKET AVANTAJLARI" />
             </span>
             <h2 className="mt-2 text-lg font-extrabold sm:text-xl">
               İlk 90 Gün Ücretsiz Pro ile Tüm Kilidi Açın
