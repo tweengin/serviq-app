@@ -3,10 +3,10 @@ import { UserRole, VehicleBodyType, WorkOrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
-import { normalizePlate, normalizeVin, prepareVehicleIdentifiers } from "@/lib/crypto";
+import { prepareVehicleIdentifiers } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { inferBodyType } from "@/lib/vehicle-catalog";
-import { VIN_ISO_REGEX } from "@/lib/vehicle-validation";
+import { TR_PLATE_REGEX, VIN_ISO_REGEX } from "@/lib/vehicle-validation";
 import {
   buildZeroKnowledgeSessionView,
   expireStaleWorkOrders,
@@ -16,17 +16,17 @@ import {
 const onboardVehicleSchema = z.object({
   vin: z
     .string()
-    .transform((v) => normalizeVin(v))
+    .transform((v) => v.trim().toUpperCase().replace(/[\s-]+/g, ""))
     .refine(
       (v) => VIN_ISO_REGEX.test(v),
       "Geçerli bir 17 haneli Şase No (VIN) giriniz (I, O, Q harfleri kullanılmaz)."
     ),
   plate: z
     .string()
-    .transform((p) => normalizePlate(p))
+    .transform((p) => p.trim().toUpperCase().replace(/[\s-]+/g, ""))
     .refine(
-      (p) => p.length >= 5 && p.length <= 12,
-      "Geçerli bir plaka giriniz."
+      (p) => TR_PLATE_REGEX.test(p),
+      "Geçerli bir Türkiye plakası giriniz (örn. 34ABC123)."
     ),
   brand: z.string().trim().min(2, "Marka zorunludur.").max(40),
   model: z.string().trim().min(1, "Model zorunludur.").max(50),

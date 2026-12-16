@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAuthSession, getHomePathForRole } from "@/lib/auth";
+import { EMAIL_STRICT_REGEX } from "@/lib/format-validation";
 import { normalizeEmail, verifyPassword } from "@/lib/password-core";
 import { prisma } from "@/lib/prisma";
 import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 
 const loginSchema = z.object({
-  email: z.string().trim().email("Geçerli bir e-posta adresi giriniz."),
+  email: z
+    .string()
+    .trim()
+    .email("Geçerli bir e-posta adresi giriniz.")
+    .regex(EMAIL_STRICT_REGEX, "Geçerli bir e-posta adresi giriniz."),
   password: z.string().min(1, "Şifre zorunludur."),
   claimToken: z.string().trim().optional(),
 });

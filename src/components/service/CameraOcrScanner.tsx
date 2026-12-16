@@ -2,6 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, ScanLine, ShieldCheck, StopCircle } from "lucide-react";
+import {
+  hasForbiddenVinChars,
+  isValidIsoVin,
+  isValidTrPlate,
+  normalizeVinInput,
+  sanitizePlateInput,
+} from "@/lib/format-validation";
 
 interface CameraOcrScannerProps {
   onOpenSession: (payload: {
@@ -152,8 +159,8 @@ export function CameraOcrScanner({
         const result = await worker.recognize(source);
         const extracted = extractTrPlateAndVin(result.data.text);
 
-        if (extracted.vin) setVinInput(extracted.vin);
-        if (extracted.plate) setPlateInput(extracted.plate);
+        if (extracted.vin) setVinInput(normalizeVinInput(extracted.vin));
+        if (extracted.plate) setPlateInput(sanitizePlateInput(extracted.plate));
 
         if (!extracted.vin && !extracted.plate) {
           setOcrStatus(
@@ -202,11 +209,28 @@ export function CameraOcrScanner({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    const trimmedVin = vinInput.trim();
+    const trimmedPlate = plateInput.trim();
+
+    if (trimmedVin && !isValidIsoVin(trimmedVin)) {
+      setError(
+        hasForbiddenVinChars(trimmedVin)
+          ? "Şase No (VIN) içinde I, O ve Q harfleri kullanılamaz."
+          : "Şase No (VIN) girildiyse tam 17 hane olmalıdır."
+      );
+      return;
+    }
+    if (trimmedPlate && !isValidTrPlate(trimmedPlate)) {
+      setError("Plaka Türkiye formatına uygun olmalıdır (örn. 34ABC123).");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const outcome = await onOpenSession({
-        vin: vinInput.trim() || undefined,
-        plate: plateInput.trim() || undefined,
+        vin: trimmedVin || undefined,
+        plate: trimmedPlate || undefined,
       });
       if (outcome === "opened" || outcome === "not_found") {
         // Zero-Knowledge: wipe raw plate & VIN from scanner immediately
@@ -328,31 +352,65 @@ export function CameraOcrScanner({
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-bold text-navy">
-              Şase No (17 Hane — Opsiyonel)
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-navy">
+                Şase No (17 Hane — Opsiyonel)
+              </label>
+              {vinInput.length > 0 && (
+                <span
+                  className={`text-[11px] font-bold ${
+                    hasForbiddenVinChars(vinInput)
+                      ? "text-[#EF4444]"
+                      : isValidIsoVin(vinInput)
+                        ? "text-digital-green"
+                        : "text-amber-warn"
+                  }`}
+                >
+                  {hasForbiddenVinChars(vinInput)
+                    ? "I, O, Q yasak!"
+                    : isValidIsoVin(vinInput)
+                      ? "17 Hane ✓"
+                      : `${vinInput.length}/17`}
+                </span>
+              )}
+            </div>
             <input
               type="text"
               maxLength={17}
               value={vinInput}
-              onChange={(e) => setVinInput(e.target.value.toUpperCase())}
+              onChange={(e) => setVinInput(normalizeVinInput(e.target.value))}
               placeholder="WVWZZZ1KZAW123456"
               className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-navy">
-              Plaka (Opsiyonel)
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-navy">
+                Plaka (Opsiyonel)
+              </label>
+              {plateInput.length > 0 && (
+                <span
+                  className={`text-[11px] font-bold ${
+                    isValidTrPlate(plateInput)
+                      ? "text-digital-green"
+                      : "text-[#EF4444]"
+                  }`}
+                >
+                  {isValidTrPlate(plateInput)
+                    ? "Geçerli Plaka ✓"
+                    : "Örn. 34SRQ2026"}
+                </span>
+              )}
+            </div>
             <input
               type="text"
-              maxLength={12}
+              maxLength={9}
               value={plateInput}
               onChange={(e) =>
-                setPlateInput(e.target.value.toLocaleUpperCase("tr-TR"))
+                setPlateInput(sanitizePlateInput(e.target.value))
               }
-              placeholder="34 SRQ 2026"
+              placeholder="34SRQ2026"
               className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
             />
           </div>

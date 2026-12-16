@@ -9,11 +9,23 @@ import {
 import { writeAuditLog } from "@/lib/audit";
 import { hashPassword, normalizeEmail } from "@/lib/password-core";
 import { normalizeTrPhone } from "@/lib/phone";
+import {
+  EMAIL_STRICT_REGEX,
+  isValidTrMobilePhone,
+} from "@/lib/format-validation";
+import { canonicalizeTrLocation } from "@/data/tr-locations";
 import { prisma } from "@/lib/prisma";
 import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 
 const baseFields = {
-  email: z.string().trim().email("Geçerli bir e-posta adresi giriniz."),
+  email: z
+    .string()
+    .trim()
+    .email("Geçerli bir e-posta adresi giriniz.")
+    .regex(
+      EMAIL_STRICT_REGEX,
+      "Geçerli bir e-posta adresi giriniz (örn. ad@alanadi.com)."
+    ),
   password: z
     .string()
     .min(6, "Şifre en az 6 karakter olmalıdır.")
@@ -68,10 +80,33 @@ export async function POST(request: Request) {
 
     let normalizedPhone: string | null = null;
     if (data.phone && data.phone.length > 0) {
+      if (!isValidTrMobilePhone(data.phone)) {
+        return NextResponse.json(
+          {
+            error:
+              "Telefon numarası 05 ile başlayan tam 11 hane olmalıdır (örn. 0532 123 45 67).",
+          },
+          { status: 400 }
+        );
+      }
       normalizedPhone = normalizeTrPhone(data.phone);
       if (!normalizedPhone) {
         return NextResponse.json(
           { error: "Telefon girildiyse 05XX formatında olmalıdır." },
+          { status: 400 }
+        );
+      }
+    }
+
+    let canonicalLoc: { city: string; district: string } | null = null;
+    if (data.role === "SERVICE_ADMIN") {
+      canonicalLoc = canonicalizeTrLocation(data.city, data.district);
+      if (!canonicalLoc) {
+        return NextResponse.json(
+          {
+            error:
+              "Lütfen listeden geçerli bir Türkiye ili ve o ile bağlı bir ilçe seçiniz.",
+          },
           { status: 400 }
         );
       }
@@ -117,14 +152,14 @@ export async function POST(request: Request) {
         },
       });
 
-      if (data.role === "SERVICE_ADMIN") {
+      if (data.role === "SERVICE_ADMIN" && canonicalLoc) {
         const isPro = data.tier === "PRO";
         await tx.serviceCenter.create({
           data: {
             ownerId: user.id,
             name: data.serviceName,
-            city: data.city,
-            district: data.district,
+            city: canonicalLoc.city,
+            district: canonicalLoc.district,
             tier: isPro ? ServiceTier.PRO : ServiceTier.BASIC,
             proStatus: isPro ? ProApprovalStatus.TRIAL : ProApprovalStatus.NONE,
             trialEndsAt: isPro

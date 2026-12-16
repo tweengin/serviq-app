@@ -1,3 +1,5 @@
+import { findTrVehicleModel, TR_BRAND_NAMES } from "@/data/tr-vehicles";
+
 export type StudioBodyType = "HATCHBACK" | "SEDAN" | "SUV" | "COMMERCIAL";
 
 const MODEL_BODY_RULES: Array<{ keywords: string[]; bodyType: StudioBodyType }> = [
@@ -115,31 +117,18 @@ export const BODY_TYPE_LABELS: Record<StudioBodyType, string> = {
   COMMERCIAL: "Ticari",
 };
 
-export const POPULAR_BRAND_PRESETS = [
-  "Volkswagen",
-  "Renault",
-  "Fiat",
-  "Toyota",
-  "Hyundai",
-  "Ford",
-  "Peugeot",
-  "Opel",
-  "Skoda",
-  "Honda",
-  "Dacia",
-  "Togg",
-  "BMW",
-  "Mercedes-Benz",
-  "Audi",
-  "Nissan",
-  "Chery",
-] as const;
+export const POPULAR_BRAND_PRESETS = TR_BRAND_NAMES;
 
 export function inferBodyType(
   brand: string,
   model: string,
   fallback: StudioBodyType = "SEDAN"
 ): StudioBodyType {
+  const exact = findTrVehicleModel(brand, model);
+  if (exact) {
+    return exact.bodyType;
+  }
+
   const combined = `${brand} ${model}`.toLocaleLowerCase("tr-TR");
   for (const rule of MODEL_BODY_RULES) {
     if (rule.keywords.some((kw) => combined.includes(kw))) {

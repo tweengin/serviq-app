@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { RecordSource, UserRole, WorkOrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser, hashSessionToken } from "@/lib/auth";
+import {
+  formatTrMobileInput,
+  isValidTrMobilePhone,
+  toWhatsAppTrNumber,
+} from "@/lib/format-validation";
 import { prisma } from "@/lib/prisma";
 import { isServiceProActive } from "@/lib/work-order-access";
 
@@ -19,6 +24,7 @@ const serviceMaintenanceSchema = z.object({
     .min(1, "Servis bakım kaydında km kadranı fotoğrafı zorunludur."),
   nextServiceKm: z.coerce.number().int().min(0).max(2000000).optional().nullable(),
   nextServiceDate: z.string().optional().nullable(),
+  customerPhone: z.string().trim().optional().nullable(),
   confirmKmWarning: z.boolean().optional().default(false),
 });
 
@@ -65,6 +71,21 @@ export async function POST(request: Request) {
     }
 
     const data = parsed.data;
+
+    const rawCustomerPhone = data.customerPhone?.trim() || "";
+    if (rawCustomerPhone && !isValidTrMobilePhone(rawCustomerPhone)) {
+      return NextResponse.json(
+        {
+          error:
+            "Müşteri WhatsApp numarası 05 ile başlayan 11 hane olmalıdır (örn. 0532 123 45 67).",
+        },
+        { status: 400 }
+      );
+    }
+    const waPhone = rawCustomerPhone ? toWhatsAppTrNumber(rawCustomerPhone) : null;
+    const formattedCustomerPhone = rawCustomerPhone
+      ? formatTrMobileInput(rawCustomerPhone)
+      : null;
 
     const session = await prisma.workOrderSession.findFirst({
       where: {
@@ -128,13 +149,9 @@ export async function POST(request: Request) {
       : null;
 
     const isPro = isServiceProActive(serviceCenter);
-    const rawApprovalToken = isPro ? randomBytes(24).toString("hex") : null;
-    const approvalTokenHash = rawApprovalToken
-      ? hashSessionToken(rawApprovalToken)
-      : null;
-    const approvalExpiresAt = rawApprovalToken
-      ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-      : null;
+    const rawApprovalToken = randomBytes(24).toString("hex");
+    const approvalTokenHash = hashSessionToken(rawApprovalToken);
+    const approvalExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     const now = new Date();
     const periodMonth = currentPeriodMonth();
@@ -223,41 +240,48 @@ export async function POST(request: Request) {
       return created;
     });
 
-    let whatsappShare: {
-      approvalPath: string;
-      approvalUrl: string;
-      messageText: string;
-      whatsappUrl: string;
-    } | null = null;
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+      new URL(request.url).origin;
+    const approvalPath = `/onay/${rawApprovalToken}`;
+    const approvalUrl = `${origin}${approvalPath}`;
 
-    if (isPro && rawApprovalToken) {
-      const origin =
-        process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-        new URL(request.url).origin;
-      const approvalPath = `/onay/${rawApprovalToken}`;
-      const approvalUrl = `${origin}${approvalPath}`;
+    const validNextDate =
+      parsedNextDate && !Number.isNaN(parsedNextDate.getTime())
+        ? parsedNextDate
+        : null;
+    const nextMaintenanceSummary = [
+      data.nextServiceKm
+        ? `${data.nextServiceKm.toLocaleString("tr-TR")} km`
+        : null,
+      validNextDate
+        ? validNextDate.toLocaleDateString("tr-TR")
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" / ");
 
-      // Zero-Knowledge WhatsApp template: starts with service name, contains NO raw VIN/plate
-      const messageText = [
-        `${serviceCenter.name} — Aracınızın (${session.vehicle.brand} ${session.vehicle.model}) bakım işlemi tamamlandı.`,
-        `İşlem: ${data.title}`,
-        data.partsSummary ? `Parçalar: ${data.partsSummary}` : null,
-        `Kilometre: ${data.kmAtService.toLocaleString("tr-TR")} km`,
-        data.nextServiceKm
-          ? `Sonraki Bakım: ${data.nextServiceKm.toLocaleString("tr-TR")} km`
-          : null,
-        `Dijital onay ve gizlilik tercihleriniz için: ${approvalUrl}`,
-      ]
-        .filter(Boolean)
-        .join("\n");
+    // Zero-Knowledge WhatsApp template: starts with service name, contains NO raw VIN/plate
+    const messageText = [
+      `${serviceCenter.name} — Aracınızın (${session.vehicle.brand} ${session.vehicle.model}) bakım işlemi tamamlandı.`,
+      `İşlem: ${data.title}`,
+      data.partsSummary ? `Parçalar: ${data.partsSummary}` : null,
+      `Kilometre: ${data.kmAtService.toLocaleString("tr-TR")} km`,
+      nextMaintenanceSummary ? `Sonraki Bakım: ${nextMaintenanceSummary}` : null,
+      `Dijital onay ve aracınızı hesabınıza bağlamak için: ${approvalUrl}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
 
-      whatsappShare = {
-        approvalPath,
-        approvalUrl,
-        messageText,
-        whatsappUrl: `https://wa.me/?text=${encodeURIComponent(messageText)}`,
-      };
-    }
+    const whatsappShare = {
+      approvalPath,
+      approvalUrl,
+      messageText,
+      whatsappUrl: waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(messageText)}`
+        : `https://wa.me/?text=${encodeURIComponent(messageText)}`,
+      initialCustomerPhone: formattedCustomerPhone,
+    };
 
     return NextResponse.json({
       ok: true,

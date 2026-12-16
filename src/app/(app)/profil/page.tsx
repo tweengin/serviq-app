@@ -3,6 +3,7 @@ import { UserRole } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { formatTrPhoneDisplay } from "@/lib/phone";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { ProfileEditForm } from "@/components/profile/ProfileEditForm";
 
 export default async function ProfilPage() {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
@@ -43,6 +44,14 @@ export default async function ProfilPage() {
           </p>
         </div>
       </div>
+
+      <ProfileEditForm
+        initialFullName={user.fullName}
+        initialEmail={user.email ?? ""}
+        initialPhoneDisplay={
+          user.phone ? formatTrPhoneDisplay(user.phone) : ""
+        }
+      />
     </div>
   );
 }

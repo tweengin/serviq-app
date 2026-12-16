@@ -27,6 +27,7 @@ interface ApprovalDetails {
   odometerPhotoUrl: string;
   performedAt: string;
   nextServiceKm: number | null;
+  nextServiceDate: string | null;
   isUnclaimed: boolean;
   isLoggedIn: boolean;
   shareHistoryConsent: boolean;
@@ -178,6 +179,9 @@ export function CustomerApprovalClient({
               {initial.kmAtService.toLocaleString("tr-TR")} km
               {initial.nextServiceKm
                 ? ` • Sonraki: ${initial.nextServiceKm.toLocaleString("tr-TR")} km`
+                : ""}
+              {initial.nextServiceDate
+                ? ` • Tarih: ${new Date(initial.nextServiceDate).toLocaleDateString("tr-TR")}`
                 : ""}
             </p>
           </div>

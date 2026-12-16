@@ -112,6 +112,7 @@ export default async function CustomerApprovalPage({
               odometerPhotoUrl: record.odometerPhotoUrl,
               performedAt: record.performedAt.toISOString(),
               nextServiceKm: record.nextServiceKm,
+              nextServiceDate: record.nextServiceDate?.toISOString() ?? null,
               isUnclaimed: record.vehicle.ownerId === null,
               isLoggedIn: Boolean(currentUser),
               shareHistoryConsent:

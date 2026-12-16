@@ -31,6 +31,8 @@ import { RecallManagerPanel } from "@/components/service/RecallManagerPanel";
 import { ProBenefitsBanner } from "@/components/service/ProBenefitsBanner";
 import { ProGrowthStudioPanel } from "@/components/service/ProGrowthStudioPanel";
 import { ServicePendingAlertBar } from "@/components/service/ServicePendingAlertBar";
+import { ServiceProfileEditCard } from "@/components/service/ServiceProfileEditCard";
+import { formatTrPhoneDisplay } from "@/lib/phone";
 import { CountUp } from "@/components/bits/CountUp";
 import { ShinyText } from "@/components/bits/ShinyText";
 import {
@@ -414,6 +416,19 @@ export default async function ServisPortalPage() {
             isPro={isPro}
             serviceName={serviceCenter.name}
             remainingProDays={remainingProDays}
+          />
+        )}
+
+        {/* Service Profile & 81-Province Location Editor */}
+        {serviceCenter && (
+          <ServiceProfileEditCard
+            initialName={serviceCenter.name}
+            initialCity={serviceCenter.city}
+            initialDistrict={serviceCenter.district}
+            initialPhone={
+              serviceCenter.phone ? formatTrPhoneDisplay(serviceCenter.phone) : ""
+            }
+            initialAddress={serviceCenter.address ?? ""}
           />
         )}
 

@@ -3,6 +3,7 @@ import { ProApprovalStatus, ServiceTier, UserRole } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { normalizeTrPhone } from "@/lib/phone";
+import { canonicalizeTrLocation } from "@/data/tr-locations";
 import {
   createAuthSession,
   getHomePathForRole,
@@ -111,6 +112,19 @@ export async function POST(request: Request) {
       }
 
       const reg = parsed.data.registration;
+      let canonicalLoc: { city: string; district: string } | null = null;
+      if (reg.role === "SERVICE_ADMIN") {
+        canonicalLoc = canonicalizeTrLocation(reg.city, reg.district);
+        if (!canonicalLoc) {
+          return NextResponse.json(
+            {
+              error:
+                "Lütfen listeden geçerli bir Türkiye ili ve o ile bağlı bir ilçe seçiniz.",
+            },
+            { status: 400 }
+          );
+        }
+      }
 
       authenticatedUser = await prisma.$transaction(async (tx) => {
         await tx.otpCode.update({
@@ -126,14 +140,14 @@ export async function POST(request: Request) {
           },
         });
 
-        if (reg.role === "SERVICE_ADMIN") {
+        if (reg.role === "SERVICE_ADMIN" && canonicalLoc) {
           const isPro = reg.tier === "PRO";
           await tx.serviceCenter.create({
             data: {
               ownerId: createdUser.id,
               name: reg.serviceName,
-              city: reg.city,
-              district: reg.district,
+              city: canonicalLoc.city,
+              district: canonicalLoc.district,
               tier: isPro ? ServiceTier.PRO : ServiceTier.BASIC,
               proStatus: isPro ? ProApprovalStatus.TRIAL : ProApprovalStatus.NONE,
               trialEndsAt: isPro

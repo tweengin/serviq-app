@@ -11,6 +11,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { compressAndUploadEvidence } from "@/lib/image-compress";
+import {
+  formatTrMobileInput,
+  isValidTrMobilePhone,
+} from "@/lib/format-validation";
 import { Stepper, type StepperStep } from "@/components/bits/Stepper";
 
 export interface SubCategoryOption {
@@ -35,6 +39,7 @@ export interface WhatsappShareResult {
   approvalUrl: string;
   messageText: string;
   whatsappUrl: string;
+  initialCustomerPhone?: string | null;
 }
 
 interface QuickMaintenanceFormProps {
@@ -85,6 +90,8 @@ export function QuickMaintenanceForm({
       ? String(currentVehicleKm + firstParent.defaultIntervalKm)
       : ""
   );
+  const [nextServiceDate, setNextServiceDate] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
 
   const [odometerPhotoUrl, setOdometerPhotoUrl] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -185,6 +192,12 @@ export function QuickMaintenanceForm({
       setError("Servis bakım kaydında km kadranı fotoğrafı zorunludur.");
       return;
     }
+    if (customerPhone.trim() && !isValidTrMobilePhone(customerPhone)) {
+      setError(
+        "Müşteri WhatsApp numarası 05 ile başlayan tam 11 hane olmalıdır (örn. 0532 123 45 67)."
+      );
+      return;
+    }
 
     const selectedSubNames = selectedSubOptions.map((s) => s.name);
     const combinedPartsSummary = [
@@ -222,6 +235,8 @@ export function QuickMaintenanceForm({
           kmAtService: Number(kmAtService),
           odometerPhotoUrl,
           nextServiceKm: nextServiceKm ? Number(nextServiceKm) : null,
+          nextServiceDate: nextServiceDate || null,
+          customerPhone: customerPhone.trim() || null,
           confirmKmWarning,
         }),
       });
@@ -573,6 +588,50 @@ export function QuickMaintenanceForm({
                   value={nextServiceKm}
                   onChange={(e) => setNextServiceKm(e.target.value)}
                   className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-navy">
+                  Sonraki Bakım Tarihi (Opsiyonel)
+                </label>
+                <input
+                  type="date"
+                  value={nextServiceDate}
+                  onChange={(e) => setNextServiceDate(e.target.value)}
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-navy">
+                    Müşteri WhatsApp Tel (Opsiyonel)
+                  </label>
+                  {customerPhone.trim().length > 0 && (
+                    <span
+                      className={`text-[10px] font-bold ${
+                        isValidTrMobilePhone(customerPhone)
+                          ? "text-digital-green"
+                          : "text-[#EF4444]"
+                      }`}
+                    >
+                      {isValidTrMobilePhone(customerPhone)
+                        ? "Hazır ✓"
+                        : "05XX XXX XX XX (11 hane)"}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={14}
+                  value={customerPhone}
+                  onChange={(e) =>
+                    setCustomerPhone(formatTrMobileInput(e.target.value))
+                  }
+                  placeholder="05XX XXX XX XX (Kaydedilmez)"
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-semibold text-navy focus:border-electric focus:outline-none"
                 />
               </div>
 

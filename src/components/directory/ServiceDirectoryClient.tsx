@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { DirectoryPayload, DirectoryServiceCard } from "@/lib/directory";
 import type { ExternalPlaceEnterpriseDetails } from "@/lib/google-places";
+import { getDistrictsByCity, TR_CITIES } from "@/data/tr-locations";
 
 export function ServiceDirectoryClient({
   initialData,
@@ -28,9 +29,11 @@ export function ServiceDirectoryClient({
   const router = useRouter();
   const [data, setData] = useState<DirectoryPayload>(initialData);
   const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [geoNotice, setGeoNotice] = useState<string | null>(null);
+  const availableDistricts = city ? getDistrictsByCity(city) : [];
 
   const [placeDetails, setPlaceDetails] = useState<
     Record<string, ExternalPlaceEnterpriseDetails>
@@ -51,6 +54,7 @@ export function ServiceDirectoryClient({
 
   async function fetchDirectory(params: {
     city?: string;
+    district?: string;
     q?: string;
     lat?: number;
     lng?: number;
@@ -59,6 +63,7 @@ export function ServiceDirectoryClient({
     try {
       const sp = new URLSearchParams();
       if (params.city) sp.set("city", params.city);
+      if (params.district) sp.set("district", params.district);
       if (params.q) sp.set("q", params.q);
       if (params.lat !== undefined && params.lng !== undefined) {
         sp.set("lat", String(params.lat));
@@ -75,7 +80,11 @@ export function ServiceDirectoryClient({
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    fetchDirectory({ city: city.trim(), q: query.trim() });
+    fetchDirectory({
+      city: city.trim(),
+      district: district.trim(),
+      q: query.trim(),
+    });
   }
 
   function handleUseGeolocation() {
@@ -90,6 +99,7 @@ export function ServiceDirectoryClient({
         setGeoNotice("Konumunuza göre yakındaki servisler güncellendi.");
         fetchDirectory({
           city: city.trim(),
+          district: district.trim(),
           q: query.trim(),
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -138,7 +148,11 @@ export function ServiceDirectoryClient({
       setReviewComment("");
       setReviewOpenId(null);
       setReviewFeedback("Yorumunuz kaydedildi.");
-      await fetchDirectory({ city: city.trim(), q: query.trim() });
+      await fetchDirectory({
+        city: city.trim(),
+        district: district.trim(),
+        q: query.trim(),
+      });
       router.refresh();
     } finally {
       setReviewBusy(false);
@@ -405,24 +419,50 @@ export function ServiceDirectoryClient({
         onSubmit={handleSearch}
         className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
       >
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <div className="relative sm:col-span-2">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-muted" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Servis adı veya ilçe ara (Örn. Ümraniye, Şentürk)"
+              placeholder="Servis adı veya anahtar kelime ara (Örn. Şentürk)"
               className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-4 text-sm font-medium text-navy focus:border-electric focus:outline-none"
             />
           </div>
-          <input
-            type="text"
+          <select
+            aria-label="İl Filtresi"
             value={city}
-            onChange={(e) => setCity(e.target.value)}
-            placeholder="İl (Örn. İstanbul)"
-            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-navy focus:border-electric focus:outline-none"
-          />
+            onChange={(e) => {
+              const nextCity = e.target.value;
+              setCity(nextCity);
+              setDistrict("");
+            }}
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+          >
+            <option value="">Tüm İller (81)</option>
+            {TR_CITIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="İlçe Filtresi"
+            disabled={!city}
+            value={district}
+            onChange={(e) => setDistrict(e.target.value)}
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+          >
+            <option value="">
+              {city ? "Tüm İlçeler" : "Önce İl Seçin"}
+            </option>
+            {availableDistricts.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

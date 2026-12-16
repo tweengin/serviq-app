@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { normalizeTrPhone } from "@/lib/phone";
+import { isValidTrMobilePhone } from "@/lib/format-validation";
 import { generateOtpCode, hashOtp, OTP_TTL_MINUTES } from "@/lib/auth";
 
 const requestOtpSchema = z.object({
@@ -25,6 +26,13 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Lütfen geçerli bir Türkiye cep telefonu numarası girin (05XX XXX XX XX)." },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidTrMobilePhone(parsed.data.phone)) {
+      return NextResponse.json(
+        { error: "Telefon numarası 05 ile başlayan 11 hane olmalıdır." },
         { status: 400 }
       );
     }

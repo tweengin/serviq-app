@@ -12,6 +12,11 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { getDistrictsByCity, TR_CITIES } from "@/data/tr-locations";
+import {
+  formatTrMobileInput,
+  isValidTrMobilePhone,
+} from "@/lib/format-validation";
 
 interface OtpLoginFormProps {
   initialIntent: "owner" | "service";
@@ -43,8 +48,9 @@ export function OtpLoginForm({
   const [fullName, setFullName] = useState("");
   const [serviceName, setServiceName] = useState("");
   const [city, setCity] = useState("İstanbul");
-  const [district, setDistrict] = useState("");
+  const [district, setDistrict] = useState("Ümraniye");
   const [tier, setTier] = useState<"BASIC" | "PRO">("PRO");
+  const availableDistricts = getDistrictsByCity(city);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +60,10 @@ export function OtpLoginForm({
     e.preventDefault();
     setError(null);
     setInfo(null);
+    if (!isValidTrMobilePhone(phoneInput)) {
+      setError("Telefon numarası 05 ile başlayan tam 11 hane olmalıdır.");
+      return;
+    }
     setLoading(true);
 
     try {
@@ -162,13 +172,16 @@ export function OtpLoginForm({
               <input
                 id="phone-input"
                 type="tel"
-                inputMode="tel"
+                inputMode="numeric"
                 autoComplete="tel"
+                maxLength={14}
                 required
                 placeholder="05XX XXX XX XX"
                 value={phoneInput}
-                onChange={(e) => setPhoneInput(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-12 pr-4 text-base font-semibold text-navy placeholder:text-slate-400 focus:border-electric focus:outline-none"
+                onChange={(e) =>
+                  setPhoneInput(formatTrMobileInput(e.target.value))
+                }
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-12 pr-4 font-mono text-base font-semibold text-navy placeholder:text-slate-400 focus:border-electric focus:outline-none"
               />
             </div>
             <p className="mt-1.5 text-xs font-medium text-slate-muted">
@@ -325,24 +338,41 @@ export function OtpLoginForm({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-xs font-bold text-navy">İl</label>
-                      <input
-                        type="text"
+                      <select
                         required
                         value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
-                      />
+                        onChange={(e) => {
+                          setCity(e.target.value);
+                          setDistrict("");
+                        }}
+                        className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                      >
+                        <option value="">İl seçin...</option>
+                        {TR_CITIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-navy">İlçe</label>
-                      <input
-                        type="text"
+                      <select
                         required
+                        disabled={!city}
                         value={district}
                         onChange={(e) => setDistrict(e.target.value)}
-                        placeholder="Örn. Kadıköy"
-                        className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
-                      />
+                        className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none disabled:bg-slate-100"
+                      >
+                        <option value="">
+                          {city ? "İlçe seçin..." : "Önce il seçin"}
+                        </option>
+                        {availableDistricts.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 

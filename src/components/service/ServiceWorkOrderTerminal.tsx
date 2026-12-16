@@ -19,12 +19,25 @@ import {
 import {
   BODY_TYPE_LABELS,
   inferBodyType,
-  POPULAR_BRAND_PRESETS,
+  resolveVehicleVisual,
   type StudioBodyType,
 } from "@/lib/vehicle-catalog";
 import {
+  getModelsByBrand,
+  OTHER_BRAND_VALUE,
+  OTHER_MODEL_VALUE,
+  TR_BRAND_NAMES,
+} from "@/data/tr-vehicles";
+import {
+  formatTrMobileInput,
   FUEL_TYPE_OPTIONS,
+  hasForbiddenVinChars,
   isValidIsoVin,
+  isValidTrMobilePhone,
+  isValidTrPlate,
+  normalizeVinInput,
+  sanitizePlateInput,
+  toWhatsAppTrNumber,
   type FuelTypeCode,
 } from "@/lib/vehicle-validation";
 import type { ZeroKnowledgeSessionView } from "@/lib/work-order-access";
@@ -59,6 +72,7 @@ export function ServiceWorkOrderTerminal({
   const [closingId, setClosingId] = useState<string | null>(null);
   const [whatsappShare, setWhatsappShare] =
     useState<WhatsappShareResult | null>(null);
+  const [sharePhone, setSharePhone] = useState("");
   const [copied, setCopied] = useState(false);
 
   // First-time Service Vehicle Onboarding Card State
@@ -68,13 +82,33 @@ export function ServiceWorkOrderTerminal({
   } | null>(null);
   const [onboardVin, setOnboardVin] = useState("");
   const [onboardPlate, setOnboardPlate] = useState("");
-  const [onboardBrand, setOnboardBrand] = useState("Volkswagen");
-  const [onboardModel, setOnboardModel] = useState("");
+  const [onboardBrandSelect, setOnboardBrandSelect] = useState("Volkswagen");
+  const [onboardCustomBrand, setOnboardCustomBrand] = useState("");
+  const [onboardModelSelect, setOnboardModelSelect] = useState("");
+  const [onboardCustomModel, setOnboardCustomModel] = useState("");
   const [onboardYear, setOnboardYear] = useState("2022");
   const [onboardFuel, setOnboardFuel] = useState<FuelTypeCode>("BENZIN");
   const [onboardBody, setOnboardBody] = useState<StudioBodyType>("SEDAN");
   const [onboardBusy, setOnboardBusy] = useState(false);
   const [onboardError, setOnboardError] = useState<string | null>(null);
+
+  const isOnboardOtherBrand = onboardBrandSelect === OTHER_BRAND_VALUE;
+  const onboardModels = isOnboardOtherBrand
+    ? []
+    : getModelsByBrand(onboardBrandSelect);
+  const isOnboardOtherModel =
+    isOnboardOtherBrand || onboardModelSelect === OTHER_MODEL_VALUE;
+  const resolvedOnboardBrand = isOnboardOtherBrand
+    ? onboardCustomBrand.trim()
+    : onboardBrandSelect;
+  const resolvedOnboardModel = isOnboardOtherModel
+    ? onboardCustomModel.trim()
+    : onboardModelSelect;
+  const onboardVisual = resolveVehicleVisual(
+    resolvedOnboardBrand || "Araç",
+    resolvedOnboardModel || "",
+    onboardBody
+  );
 
   async function handleOpenSession(payload: {
     vin?: string;
@@ -93,13 +127,15 @@ export function ServiceWorkOrderTerminal({
       const data = await res.json();
 
       if (res.status === 404 && data.code === "VEHICLE_NOT_FOUND") {
-        const cleanVin = (payload.vin ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-        const cleanPlate = (payload.plate ?? "").toLocaleUpperCase("tr-TR");
+        const cleanVin = normalizeVinInput(payload.vin ?? "");
+        const cleanPlate = sanitizePlateInput(payload.plate ?? "");
         setPendingOnboard({ vin: cleanVin, plate: cleanPlate });
         setOnboardVin(cleanVin);
         setOnboardPlate(cleanPlate);
-        setOnboardBrand("Volkswagen");
-        setOnboardModel("");
+        setOnboardBrandSelect("Volkswagen");
+        setOnboardCustomBrand("");
+        setOnboardModelSelect("");
+        setOnboardCustomModel("");
         setOnboardYear("2022");
         setOnboardFuel("BENZIN");
         setOnboardBody("SEDAN");
@@ -147,8 +183,20 @@ export function ServiceWorkOrderTerminal({
 
     if (!isValidIsoVin(onboardVin)) {
       setOnboardError(
-        "Şase No (VIN) tam 17 haneli olmalı ve I, O, Q harfleri içermemelidir."
+        hasForbiddenVinChars(onboardVin)
+          ? "Şase No (VIN) içinde I, O ve Q harfleri kullanılamaz."
+          : "Şase No (VIN) tam 17 haneli olmalıdır."
       );
+      return;
+    }
+    if (!isValidTrPlate(onboardPlate)) {
+      setOnboardError(
+        "Plaka Türkiye formatına uygun olmalıdır (örn. 34ABC123)."
+      );
+      return;
+    }
+    if (resolvedOnboardBrand.length < 2 || resolvedOnboardModel.length < 1) {
+      setOnboardError("Lütfen marka ve model bilgilerini eksiksiz seçiniz.");
       return;
     }
 
@@ -160,8 +208,8 @@ export function ServiceWorkOrderTerminal({
         body: JSON.stringify({
           vin: onboardVin,
           plate: onboardPlate,
-          brand: onboardBrand,
-          model: onboardModel,
+          brand: resolvedOnboardBrand,
+          model: resolvedOnboardModel,
           year: Number(onboardYear),
           fuelType: onboardFuel,
           bodyType: onboardBody,
@@ -178,7 +226,9 @@ export function ServiceWorkOrderTerminal({
       setPendingOnboard(null);
       setOnboardVin("");
       setOnboardPlate("");
-      setOnboardModel("");
+      setOnboardModelSelect("");
+      setOnboardCustomBrand("");
+      setOnboardCustomModel("");
       setSessions((prev) => [
         opened,
         ...prev.filter((s) => s.sessionId !== opened.sessionId),
@@ -226,6 +276,11 @@ export function ServiceWorkOrderTerminal({
       prev.filter((s) => s.sessionId !== result.sessionId)
     );
     setWhatsappShare(result.whatsappShare);
+    setSharePhone(
+      result.whatsappShare?.initialCustomerPhone
+        ? formatTrMobileInput(result.whatsappShare.initialCustomerPhone)
+        : ""
+    );
     setCopied(false);
     setBanner({
       type: result.kmWarning ? "warn" : "info",
@@ -310,63 +365,151 @@ export function ServiceWorkOrderTerminal({
                 required
                 maxLength={17}
                 value={onboardVin}
-                onChange={(e) =>
-                  setOnboardVin(
-                    e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                  )
-                }
+                onChange={(e) => setOnboardVin(normalizeVinInput(e.target.value))}
                 placeholder="WVWZZZ1KZAW123456"
-                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+                className={`mt-1 min-h-12 w-full rounded-xl border bg-white px-3.5 font-mono text-sm font-bold text-navy focus:outline-none ${
+                  hasForbiddenVinChars(onboardVin)
+                    ? "border-[#EF4444] focus:border-[#EF4444]"
+                    : "border-slate-300 focus:border-electric"
+                }`}
               />
+              {hasForbiddenVinChars(onboardVin) && (
+                <p className="mt-1 text-[11px] font-bold text-[#EF4444]">
+                  ISO standartlarında şase numarasında I, O ve Q harfleri
+                  bulunmaz.
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-navy">
-                Plaka (Zorunlu)
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-navy">
+                  Plaka (Zorunlu)
+                </label>
+                {onboardPlate.length > 0 && (
+                  <span
+                    className={`text-[11px] font-bold ${
+                      isValidTrPlate(onboardPlate)
+                        ? "text-digital-green"
+                        : "text-[#EF4444]"
+                    }`}
+                  >
+                    {isValidTrPlate(onboardPlate)
+                      ? "Geçerli Plaka ✓"
+                      : "Örn. 34ABC123"}
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
                 required
-                maxLength={12}
+                maxLength={9}
                 value={onboardPlate}
                 onChange={(e) =>
-                  setOnboardPlate(e.target.value.toLocaleUpperCase("tr-TR"))
+                  setOnboardPlate(sanitizePlateInput(e.target.value))
                 }
-                placeholder="34 ABC 123"
+                placeholder="34ABC123"
                 className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-navy">Marka</label>
-              <input
-                list="onboard-brands"
-                required
-                value={onboardBrand}
-                onChange={(e) => setOnboardBrand(e.target.value)}
-                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
-              />
-              <datalist id="onboard-brands">
-                {POPULAR_BRAND_PRESETS.map((b) => (
-                  <option key={b} value={b} />
+              <select
+                value={onboardBrandSelect}
+                onChange={(e) => {
+                  const nextBrand = e.target.value;
+                  setOnboardBrandSelect(nextBrand);
+                  setOnboardModelSelect("");
+                  setOnboardCustomModel("");
+                  if (nextBrand !== OTHER_BRAND_VALUE) {
+                    setOnboardCustomBrand("");
+                  }
+                }}
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+              >
+                {TR_BRAND_NAMES.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
                 ))}
-              </datalist>
+                <option value={OTHER_BRAND_VALUE}>Diğer Marka</option>
+              </select>
+              {isOnboardOtherBrand && (
+                <input
+                  type="text"
+                  required
+                  value={onboardCustomBrand}
+                  onChange={(e) => setOnboardCustomBrand(e.target.value)}
+                  placeholder="Marka adını yazın..."
+                  className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                />
+              )}
             </div>
 
             <div>
               <label className="block text-xs font-bold text-navy">Model</label>
-              <input
-                type="text"
-                required
-                value={onboardModel}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setOnboardModel(next);
-                  setOnboardBody(inferBodyType(onboardBrand, next, onboardBody));
-                }}
-                placeholder="Örn. Polo, Golf, Corolla, Egea"
-                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+              {!isOnboardOtherBrand ? (
+                <select
+                  required
+                  value={onboardModelSelect}
+                  onChange={(e) => {
+                    const nextModel = e.target.value;
+                    setOnboardModelSelect(nextModel);
+                    if (nextModel && nextModel !== OTHER_MODEL_VALUE) {
+                      const matched = onboardModels.find(
+                        (m) => m.name === nextModel
+                      );
+                      if (matched) setOnboardBody(matched.bodyType);
+                    }
+                  }}
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                >
+                  <option value="">Model seçin...</option>
+                  {onboardModels.map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name} ({BODY_TYPE_LABELS[m.bodyType]})
+                    </option>
+                  ))}
+                  <option value={OTHER_MODEL_VALUE}>Diğer Model</option>
+                </select>
+              ) : null}
+
+              {isOnboardOtherModel && (
+                <input
+                  type="text"
+                  required
+                  value={onboardCustomModel}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setOnboardCustomModel(next);
+                    setOnboardBody(
+                      inferBodyType(resolvedOnboardBrand, next, onboardBody)
+                    );
+                  }}
+                  placeholder="Model adını yazın..."
+                  className={`${
+                    isOnboardOtherBrand ? "mt-1" : "mt-2"
+                  } min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none`}
+                />
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-cloud px-3.5 py-2 sm:col-span-2">
+              <img
+                src={onboardVisual.imageSrc}
+                alt={onboardVisual.bodyLabel}
+                className="h-12 w-20 rounded-xl bg-white object-contain p-1"
               />
+              <div className="text-xs">
+                <p className="font-extrabold text-navy">
+                  {resolvedOnboardBrand || "Marka"}{" "}
+                  {resolvedOnboardModel || "Model"}
+                </p>
+                <p className="font-semibold text-slate-muted">
+                  Otomatik Kasa &amp; Görsel: {onboardVisual.bodyLabel}
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2 sm:col-span-2">
@@ -434,7 +577,13 @@ export function ServiceWorkOrderTerminal({
 
             <button
               type="submit"
-              disabled={onboardBusy || !isValidIsoVin(onboardVin)}
+              disabled={
+                onboardBusy ||
+                !isValidIsoVin(onboardVin) ||
+                !isValidTrPlate(onboardPlate) ||
+                !resolvedOnboardBrand ||
+                !resolvedOnboardModel
+              }
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-electric px-5 text-xs font-extrabold text-white shadow-sm transition hover:bg-electric-dark disabled:opacity-50 sm:text-sm"
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -467,55 +616,109 @@ export function ServiceWorkOrderTerminal({
         </div>
       )}
 
-      {/* PRO-only WhatsApp Summary & Customer Digital Approval Link */}
-      {whatsappShare && (
-        <section className="space-y-3 rounded-3xl border-2 border-digital-green bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MessageCircle className="h-5 w-5 text-digital-green" />
-              <h3 className="text-base font-extrabold text-navy">
-                PRO Müşteri Onay Linki &amp; WhatsApp Özeti Hazır
-              </h3>
+      {/* WhatsApp Summary & Customer Digital Approval Link */}
+      {whatsappShare && (() => {
+        const cleanSharePhone = sharePhone.trim();
+        const waDigits = cleanSharePhone
+          ? toWhatsAppTrNumber(cleanSharePhone)
+          : null;
+        const phoneHasError = cleanSharePhone.length > 0 && !waDigits;
+        const computedWaUrl = waDigits
+          ? `https://wa.me/${waDigits}?text=${encodeURIComponent(
+              whatsappShare.messageText
+            )}`
+          : whatsappShare.whatsappUrl;
+
+        return (
+          <section className="space-y-3 rounded-3xl border-2 border-digital-green bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-5 w-5 text-digital-green" />
+                <h3 className="text-base font-extrabold text-navy">
+                  Müşteri Onay Linki &amp; WhatsApp Özeti Hazır
+                </h3>
+              </div>
+              <span className="rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
+                7 Gün Geçerli
+              </span>
             </div>
-            <span className="rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
-              7 Gün Geçerli
-            </span>
-          </div>
 
-          <pre className="whitespace-pre-wrap rounded-2xl border border-slate-200 bg-cloud p-4 font-sans text-xs font-semibold leading-relaxed text-navy">
-            {whatsappShare.messageText}
-          </pre>
+            <div className="rounded-2xl border border-slate-200 bg-cloud p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-navy">
+                  Müşteri Cep Telefonu (WhatsApp ile doğrudan açılır)
+                </label>
+                {cleanSharePhone.length > 0 && (
+                  <span
+                    className={`text-[11px] font-bold ${
+                      waDigits ? "text-digital-green" : "text-[#EF4444]"
+                    }`}
+                  >
+                    {waDigits
+                      ? "11 Hane Hazır ✓"
+                      : "05 ile başlayan 11 hane girin"}
+                  </span>
+                )}
+              </div>
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={14}
+                value={sharePhone}
+                onChange={(e) =>
+                  setSharePhone(formatTrMobileInput(e.target.value))
+                }
+                placeholder="05XX XXX XX XX (Opsiyonel — veritabanına kaydedilmez)"
+                className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+              />
+            </div>
 
-          <div className="flex flex-wrap gap-2.5">
-            <a
-              href={whatsappShare.whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-4 text-xs font-extrabold text-white transition hover:brightness-95"
-            >
-              <MessageCircle className="h-4 w-4" />
-              WhatsApp&apos;ta Gönder
-            </a>
+            <pre className="whitespace-pre-wrap rounded-2xl border border-slate-200 bg-cloud p-4 font-sans text-xs font-semibold leading-relaxed text-navy">
+              {whatsappShare.messageText}
+            </pre>
 
-            <button
-              type="button"
-              onClick={copyWhatsappText}
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric"
-            >
-              <Copy className="h-4 w-4" />
-              {copied ? "Kopyalandı ✓" : "Mesajı Kopyala"}
-            </button>
+            <div className="flex flex-wrap gap-2.5">
+              {phoneHasError ? (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-slate-300 px-4 text-xs font-extrabold text-slate-600"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp ile Müşteriye Gönder
+                </button>
+              ) : (
+                <a
+                  href={computedWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-4 text-xs font-extrabold text-white transition hover:brightness-95"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp ile Müşteriye Gönder
+                </a>
+              )}
 
-            <Link
-              href={whatsappShare.approvalPath}
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-4 text-xs font-bold text-white transition hover:bg-electric-dark"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Müşteri Onay Sayfasını Aç
-            </Link>
-          </div>
-        </section>
-      )}
+              <button
+                type="button"
+                onClick={copyWhatsappText}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric"
+              >
+                <Copy className="h-4 w-4" />
+                {copied ? "Kopyalandı ✓" : "Mesajı Kopyala"}
+              </button>
+
+              <Link
+                href={whatsappShare.approvalPath}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-4 text-xs font-bold text-white transition hover:bg-electric-dark"
+              >
+                <ExternalLink className="h-4 w-4" />
+                Müşteri Onay Sayfasını Aç
+              </Link>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Active Temporary WorkOrderSessions */}
       <section className="space-y-4">

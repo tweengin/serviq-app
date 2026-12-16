@@ -13,6 +13,12 @@ import {
   UserPlus,
   Wrench,
 } from "lucide-react";
+import { getDistrictsByCity, TR_CITIES } from "@/data/tr-locations";
+import {
+  formatTrMobileInput,
+  isValidStrictEmail,
+  isValidTrMobilePhone,
+} from "@/lib/format-validation";
 
 interface EmailAuthFormProps {
   initialMode: "login" | "register";
@@ -76,7 +82,7 @@ export function EmailAuthForm({
   const [regPhone, setRegPhone] = useState("");
   const [serviceName, setServiceName] = useState("");
   const [city, setCity] = useState("İstanbul");
-  const [district, setDistrict] = useState("");
+  const [district, setDistrict] = useState("Ümraniye");
   const [tier, setTier] = useState<"BASIC" | "PRO">("PRO");
   const [acceptedServiceTerms, setAcceptedServiceTerms] = useState(false);
   const [acceptedOwnerTerms, setAcceptedOwnerTerms] = useState(false);
@@ -86,10 +92,15 @@ export function EmailAuthForm({
   const [error, setError] = useState<string | null>(null);
 
   const noticeText = oauthNotice ? OAUTH_NOTICE_MESSAGES[oauthNotice] : null;
+  const availableDistricts = getDistrictsByCity(city);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!isValidStrictEmail(loginEmail)) {
+      setError("Lütfen geçerli bir e-posta adresi giriniz.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
@@ -121,6 +132,20 @@ export function EmailAuthForm({
     const acceptedTerms =
       regRole === "SERVICE_ADMIN" ? acceptedServiceTerms : acceptedOwnerTerms;
 
+    if (!isValidStrictEmail(regEmail)) {
+      setError("Lütfen geçerli bir e-posta adresi giriniz (örn. ad@alanadi.com).");
+      return;
+    }
+    if (regPhone.trim() && !isValidTrMobilePhone(regPhone)) {
+      setError(
+        "Telefon numarası 05 ile başlayan tam 11 hane olmalıdır (örn. 0532 123 45 67)."
+      );
+      return;
+    }
+    if (regRole === "SERVICE_ADMIN" && (!city || !district)) {
+      setError("Lütfen listeden İl ve İlçe seçiniz.");
+      return;
+    }
     if (!acceptedTerms) {
       setError("Devam etmek için zorunlu onay kutusunu işaretlemelisiniz.");
       return;
@@ -441,15 +466,32 @@ export function EmailAuthForm({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-navy">
-              Telefon (Opsiyonel — İleride WhatsApp/OTP için)
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-navy">
+                Telefon (Opsiyonel — İleride WhatsApp/OTP için)
+              </label>
+              {regPhone.trim().length > 0 && (
+                <span
+                  className={`text-[11px] font-bold ${
+                    isValidTrMobilePhone(regPhone)
+                      ? "text-digital-green"
+                      : "text-[#EF4444]"
+                  }`}
+                >
+                  {isValidTrMobilePhone(regPhone)
+                    ? "11 Hane ✓"
+                    : "05XX XXX XX XX"}
+                </span>
+              )}
+            </div>
             <input
               type="tel"
+              inputMode="numeric"
+              maxLength={14}
               value={regPhone}
-              onChange={(e) => setRegPhone(e.target.value)}
+              onChange={(e) => setRegPhone(formatTrMobileInput(e.target.value))}
               placeholder="05XX XXX XX XX"
-              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-semibold text-navy focus:border-electric focus:outline-none"
             />
           </div>
 
@@ -472,26 +514,44 @@ export function EmailAuthForm({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-bold text-navy">İl</label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy"
-                  />
+                    onChange={(e) => {
+                      const nextCity = e.target.value;
+                      setCity(nextCity);
+                      setDistrict("");
+                    }}
+                    className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                  >
+                    <option value="">İl seçin...</option>
+                    {TR_CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-navy">
                     İlçe
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
+                    disabled={!city}
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
-                    placeholder="Örn. Ümraniye"
-                    className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy"
-                  />
+                    className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none disabled:bg-slate-100"
+                  >
+                    <option value="">
+                      {city ? "İlçe seçin..." : "Önce il seçin"}
+                    </option>
+                    {availableDistricts.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

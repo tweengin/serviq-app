@@ -9,10 +9,9 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   computeHmacHash,
   encryptSensitive,
-  normalizePlate,
-  normalizeVin,
 } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
+import { TR_PLATE_REGEX, VIN_ISO_REGEX } from "@/lib/format-validation";
 import {
   buildZeroKnowledgeSessionView,
   expireStaleWorkOrders,
@@ -21,17 +20,41 @@ import {
 
 const openWorkOrderSchema = z
   .object({
-    vin: z.string().optional(),
-    plate: z.string().optional(),
+    vin: z
+      .string()
+      .optional()
+      .transform((v) =>
+        v ? v.trim().toUpperCase().replace(/[\s-]+/g, "") : ""
+      ),
+    plate: z
+      .string()
+      .optional()
+      .transform((p) =>
+        p ? p.trim().toUpperCase().replace(/[\s-]+/g, "") : ""
+      ),
   })
-  .refine(
-    (d) =>
-      (d.vin && normalizeVin(d.vin).length === 17) ||
-      (d.plate && normalizePlate(d.plate).length >= 5),
-    {
-      message: "Geçerli bir 17 haneli Şase No veya Plaka giriniz.",
+  .superRefine((d, ctx) => {
+    if (!d.vin && !d.plate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Geçerli bir 17 haneli Şase No veya Plaka giriniz.",
+      });
+      return;
     }
-  );
+    if (d.vin && !VIN_ISO_REGEX.test(d.vin)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Şase No (VIN) 17 hane olmalı ve I, O, Q harfleri içermemelidir.",
+      });
+    }
+    if (d.plate && !TR_PLATE_REGEX.test(d.plate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Plaka Türkiye formatına uygun olmalıdır (örn. 34ABC123).",
+      });
+    }
+  });
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -68,8 +91,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const cleanVin = parsed.data.vin ? normalizeVin(parsed.data.vin) : "";
-    const cleanPlate = parsed.data.plate ? normalizePlate(parsed.data.plate) : "";
+    const cleanVin = parsed.data.vin || "";
+    const cleanPlate = parsed.data.plate || "";
 
     const vinHash = cleanVin.length === 17 ? computeHmacHash(cleanVin) : null;
     const plateHash = cleanPlate.length >= 5 ? computeHmacHash(cleanPlate) : null;

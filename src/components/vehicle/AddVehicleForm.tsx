@@ -6,12 +6,22 @@ import { CarFront, CheckCircle2, Lock, Plus, X } from "lucide-react";
 import {
   BODY_TYPE_LABELS,
   inferBodyType,
-  POPULAR_BRAND_PRESETS,
+  resolveVehicleVisual,
   type StudioBodyType,
 } from "@/lib/vehicle-catalog";
 import {
+  getModelsByBrand,
+  OTHER_BRAND_VALUE,
+  OTHER_MODEL_VALUE,
+  TR_BRAND_NAMES,
+} from "@/data/tr-vehicles";
+import {
   FUEL_TYPE_OPTIONS,
+  hasForbiddenVinChars,
   isValidIsoVin,
+  isValidTrPlate,
+  normalizeVinInput,
+  sanitizePlateInput,
   type FuelTypeCode,
 } from "@/lib/vehicle-validation";
 
@@ -25,8 +35,10 @@ export function AddVehicleForm({
 
   const [vin, setVin] = useState("");
   const [plate, setPlate] = useState("");
-  const [brand, setBrand] = useState("Volkswagen");
-  const [model, setModel] = useState("");
+  const [brandSelect, setBrandSelect] = useState("Volkswagen");
+  const [customBrand, setCustomBrand] = useState("");
+  const [modelSelect, setModelSelect] = useState("");
+  const [customModel, setCustomModel] = useState("");
   const [year, setYear] = useState("2023");
   const [currentKm, setCurrentKm] = useState("0");
   const [fuelType, setFuelType] = useState<FuelTypeCode>("BENZIN");
@@ -38,10 +50,17 @@ export function AddVehicleForm({
   const [error, setError] = useState<string | null>(null);
   const [claimedNotice, setClaimedNotice] = useState<string | null>(null);
 
-  function handleModelChange(nextModel: string) {
-    setModel(nextModel);
-    setBodyType(inferBodyType(brand, nextModel, bodyType));
-  }
+  const isOtherBrand = brandSelect === OTHER_BRAND_VALUE;
+  const availableModels = isOtherBrand ? [] : getModelsByBrand(brandSelect);
+  const isOtherModel = isOtherBrand || modelSelect === OTHER_MODEL_VALUE;
+
+  const resolvedBrand = isOtherBrand ? customBrand.trim() : brandSelect;
+  const resolvedModel = isOtherModel ? customModel.trim() : modelSelect;
+  const studioPreview = resolveVehicleVisual(
+    resolvedBrand || "Araç",
+    resolvedModel || "",
+    bodyType
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -50,8 +69,18 @@ export function AddVehicleForm({
 
     if (!isValidIsoVin(vin)) {
       setError(
-        "Şase numarası 17 haneli olmalı ve I, O, Q harfleri içermemelidir."
+        hasForbiddenVinChars(vin)
+          ? "Şase numarasında I, O ve Q harfleri kullanılamaz."
+          : "Şase numarası tam 17 haneli olmalıdır."
       );
+      return;
+    }
+    if (!isValidTrPlate(plate)) {
+      setError("Plaka Türkiye formatına uygun olmalıdır (örn. 34ABC123).");
+      return;
+    }
+    if (resolvedBrand.length < 2 || resolvedModel.length < 1) {
+      setError("Lütfen marka ve model seçiniz.");
       return;
     }
     if (!ruhsatConfirmed) {
@@ -67,8 +96,8 @@ export function AddVehicleForm({
         body: JSON.stringify({
           vin,
           plate,
-          brand,
-          model,
+          brand: resolvedBrand,
+          model: resolvedModel,
           year: Number(year),
           currentKm: Number(currentKm),
           fuelType,
@@ -94,7 +123,9 @@ export function AddVehicleForm({
 
       setVin("");
       setPlate("");
-      setModel("");
+      setModelSelect("");
+      setCustomBrand("");
+      setCustomModel("");
       setRuhsatConfirmed(false);
       if (!data.claimed) {
         setOpen(false);
@@ -174,10 +205,18 @@ export function AddVehicleForm({
             </label>
             <span
               className={`text-[11px] font-bold ${
-                isValidIsoVin(vin) ? "text-digital-green" : "text-slate-muted"
+                hasForbiddenVinChars(vin)
+                  ? "text-[#EF4444]"
+                  : isValidIsoVin(vin)
+                    ? "text-digital-green"
+                    : "text-slate-muted"
               }`}
             >
-              {isValidIsoVin(vin) ? "Geçerli ✓" : `${vin.length}/17`}
+              {hasForbiddenVinChars(vin)
+                ? "I, O, Q yasak!"
+                : isValidIsoVin(vin)
+                  ? "Geçerli ✓"
+                  : `${vin.length}/17`}
             </span>
           </div>
           <input
@@ -185,53 +224,136 @@ export function AddVehicleForm({
             required
             maxLength={17}
             value={vin}
-            onChange={(e) =>
-              setVin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
-            }
+            onChange={(e) => setVin(normalizeVinInput(e.target.value))}
             placeholder="WVWZZZ1KZAW123456"
-            className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+            className={`mt-1.5 min-h-12 w-full rounded-xl border bg-white px-3.5 font-mono text-sm font-bold text-navy focus:outline-none ${
+              hasForbiddenVinChars(vin)
+                ? "border-[#EF4444] focus:border-[#EF4444]"
+                : "border-slate-300 focus:border-electric"
+            }`}
           />
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-navy">Plaka</label>
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-bold text-navy">Plaka</label>
+            {plate.length > 0 && (
+              <span
+                className={`text-[11px] font-bold ${
+                  isValidTrPlate(plate)
+                    ? "text-digital-green"
+                    : "text-[#EF4444]"
+                }`}
+              >
+                {isValidTrPlate(plate) ? "Geçerli Plaka ✓" : "Örn. 34ABC123"}
+              </span>
+            )}
+          </div>
           <input
             type="text"
             required
-            maxLength={12}
+            maxLength={9}
             value={plate}
-            onChange={(e) => setPlate(e.target.value.toLocaleUpperCase("tr-TR"))}
-            placeholder="34 ABC 123"
+            onChange={(e) => setPlate(sanitizePlateInput(e.target.value))}
+            placeholder="34ABC123"
             className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
           />
         </div>
 
         <div>
           <label className="block text-xs font-bold text-navy">Marka</label>
-          <input
-            list="serviq-brands"
-            required
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-            className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
-          />
-          <datalist id="serviq-brands">
-            {POPULAR_BRAND_PRESETS.map((b) => (
-              <option key={b} value={b} />
+          <select
+            value={brandSelect}
+            onChange={(e) => {
+              const nextBrand = e.target.value;
+              setBrandSelect(nextBrand);
+              setModelSelect("");
+              setCustomModel("");
+              if (nextBrand !== OTHER_BRAND_VALUE) {
+                setCustomBrand("");
+              }
+            }}
+            className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+          >
+            {TR_BRAND_NAMES.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
             ))}
-          </datalist>
+            <option value={OTHER_BRAND_VALUE}>Diğer Marka</option>
+          </select>
+          {isOtherBrand && (
+            <input
+              type="text"
+              required
+              value={customBrand}
+              onChange={(e) => setCustomBrand(e.target.value)}
+              placeholder="Marka adını yazın..."
+              className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+            />
+          )}
         </div>
 
         <div>
           <label className="block text-xs font-bold text-navy">Model</label>
-          <input
-            type="text"
-            required
-            value={model}
-            onChange={(e) => handleModelChange(e.target.value)}
-            placeholder="Örn. Golf, Corolla, Egea, T10X"
-            className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+          {!isOtherBrand ? (
+            <select
+              required
+              value={modelSelect}
+              onChange={(e) => {
+                const nextModel = e.target.value;
+                setModelSelect(nextModel);
+                if (nextModel && nextModel !== OTHER_MODEL_VALUE) {
+                  const matched = availableModels.find(
+                    (m) => m.name === nextModel
+                  );
+                  if (matched) setBodyType(matched.bodyType);
+                }
+              }}
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+            >
+              <option value="">Model seçin...</option>
+              {availableModels.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name} ({BODY_TYPE_LABELS[m.bodyType]})
+                </option>
+              ))}
+              <option value={OTHER_MODEL_VALUE}>Diğer Model</option>
+            </select>
+          ) : null}
+
+          {isOtherModel && (
+            <input
+              type="text"
+              required
+              value={customModel}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCustomModel(next);
+                setBodyType(inferBodyType(resolvedBrand, next, bodyType));
+              }}
+              placeholder="Model adını yazın..."
+              className={`${
+                isOtherBrand ? "mt-1.5" : "mt-2"
+              } min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none`}
+            />
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-cloud px-3.5 py-2 sm:col-span-2">
+          <img
+            src={studioPreview.imageSrc}
+            alt={studioPreview.bodyLabel}
+            className="h-12 w-20 rounded-xl bg-white object-contain p-1"
           />
+          <div className="text-xs">
+            <p className="font-extrabold text-navy">
+              {resolvedBrand || "Marka"} {resolvedModel || "Model"}
+            </p>
+            <p className="font-semibold text-slate-muted">
+              Otomatik Kasa &amp; Görsel: {studioPreview.bodyLabel}
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -334,7 +456,14 @@ export function AddVehicleForm({
 
         <button
           type="submit"
-          disabled={loading || !ruhsatConfirmed || !isValidIsoVin(vin)}
+          disabled={
+            loading ||
+            !ruhsatConfirmed ||
+            !isValidIsoVin(vin) ||
+            !isValidTrPlate(plate) ||
+            !resolvedBrand ||
+            !resolvedModel
+          }
           className="inline-flex min-h-12 items-center justify-center rounded-xl bg-electric px-6 text-sm font-bold text-white transition hover:bg-electric-dark disabled:opacity-50"
         >
           {loading ? "Şifreleniyor..." : "Aracı Kaydet / Eşleştir"}
