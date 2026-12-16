@@ -19,6 +19,7 @@ interface EmailAuthFormProps {
   initialRole: "OWNER" | "SERVICE_ADMIN";
   googleConfigured: boolean;
   oauthNotice?: string;
+  claimToken?: string;
   showDevHelpers: boolean;
 }
 
@@ -57,6 +58,7 @@ export function EmailAuthForm({
   initialRole,
   googleConfigured,
   oauthNotice,
+  claimToken,
   showDevHelpers,
 }: EmailAuthFormProps) {
   const router = useRouter();
@@ -93,7 +95,11 @@ export function EmailAuthForm({
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({
+          email: loginEmail,
+          password: loginPassword,
+          claimToken,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -146,6 +152,7 @@ export function EmailAuthForm({
               phone: regPhone,
               acceptedTerms: true,
               optionalConsent: ownerOptionalConsent,
+              claimToken,
             };
 
       const res = await fetch("/api/auth/register", {
@@ -240,6 +247,16 @@ export function EmailAuthForm({
           veya E-posta ile
         </span>
       </div>
+
+      {claimToken && (
+        <div className="flex items-start gap-2 rounded-2xl border border-digital-green/40 bg-digital-green/15 px-4 py-3 text-xs font-bold text-navy">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-digital-green" />
+          <span>
+            Servis bakım kaydınız hazır — ücretsiz giriş veya üyelik
+            tamamlandığında aracınız hesabınıza otomatik olarak bağlanacaktır.
+          </span>
+        </div>
+      )}
 
       {noticeText && (
         <div className="rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs font-semibold text-navy">

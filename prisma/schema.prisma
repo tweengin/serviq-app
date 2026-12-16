@@ -131,8 +131,8 @@ model ServiceCenter {
 
 model Vehicle {
   id                 String              @id @default(cuid())
-  ownerId            String
-  owner              User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId            String?
+  owner              User?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   vinEncrypted       String
   vinHash            String              @unique @map("vin_hash")
   plateEncrypted     String
@@ -140,6 +140,7 @@ model Vehicle {
   brand                String
   model                String
   year                 Int
+  fuelType             String?
   bodyType             VehicleBodyType       @default(HATCHBACK)
   currentKm            Int                   @default(0)
   createdAt            DateTime              @default(now())

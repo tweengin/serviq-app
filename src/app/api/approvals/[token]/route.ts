@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ConsentScope, ConsentStatus } from "@prisma/client";
 import { z } from "zod";
-import { hashSessionToken } from "@/lib/auth";
+import { writeAuditLog } from "@/lib/audit";
+import { getCurrentUser, hashSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const consentDecisionSchema = z.object({
@@ -87,6 +88,7 @@ export async function GET(
       odometerPhotoUrl: record.odometerPhotoUrl,
       performedAt: record.performedAt.toISOString(),
       nextServiceKm: record.nextServiceKm,
+      isUnclaimed: record.vehicle.ownerId === null,
       shareHistoryConsent: historyConsent?.status === ConsentStatus.ACTIVE,
       recallContactConsent: recallConsent?.status === ConsentStatus.ACTIVE,
     },
@@ -107,6 +109,20 @@ export async function POST(
     );
   }
 
+  const currentUser = await getCurrentUser();
+  const effectiveOwnerId = record.vehicle.ownerId ?? currentUser?.id ?? null;
+
+  if (!effectiveOwnerId) {
+    return NextResponse.json(
+      {
+        code: "CLAIM_ACCOUNT_REQUIRED",
+        error:
+          "Bu araç henüz bir kullanıcıya bağlı değil. Onaylamak ve aracı hesabınıza bağlamak için ücretsiz giriş yapın veya üye olun.",
+      },
+      { status: 401 }
+    );
+  }
+
   const body = await request.json();
   const parsed = consentDecisionSchema.safeParse(body);
   if (!parsed.success) {
@@ -118,8 +134,16 @@ export async function POST(
 
   const { shareHistory, recallContact } = parsed.data;
   const now = new Date();
+  const wasUnclaimed = record.vehicle.ownerId === null;
 
   await prisma.$transaction(async (tx) => {
+    if (wasUnclaimed && currentUser) {
+      await tx.vehicle.updateMany({
+        where: { id: record.vehicle.id, ownerId: null },
+        data: { ownerId: currentUser.id },
+      });
+    }
+
     const existingHistory = await tx.vehicleConsent.findFirst({
       where: {
         vehicleId: record.vehicle.id,
@@ -141,7 +165,7 @@ export async function POST(
       await tx.vehicleConsent.create({
         data: {
           vehicleId: record.vehicle.id,
-          grantedByUserId: record.vehicle.ownerId,
+          grantedByUserId: effectiveOwnerId,
           scope: ConsentScope.SERVICE_HISTORY_READ,
           status: ConsentStatus.ACTIVE,
         },
@@ -170,7 +194,7 @@ export async function POST(
       await tx.vehicleConsent.create({
         data: {
           vehicleId: record.vehicle.id,
-          grantedByUserId: record.vehicle.ownerId,
+          grantedByUserId: effectiveOwnerId,
           serviceCenterId: record.serviceCenterId,
           scope: ConsentScope.RECALL_CONTACT,
           status: ConsentStatus.ACTIVE,
@@ -179,8 +203,20 @@ export async function POST(
     }
   });
 
+  if (wasUnclaimed && currentUser) {
+    await writeAuditLog({
+      actorUserId: currentUser.id,
+      actorRole: currentUser.role,
+      action: "VEHICLE_CLAIMED_VIA_APPROVAL_TOKEN",
+      targetType: "Vehicle",
+      targetId: record.vehicle.id,
+      metadata: { maintenanceRecordId: record.id },
+    });
+  }
+
   return NextResponse.json({
     ok: true,
+    claimed: wasUnclaimed,
     shareHistory,
     recallContact,
   });

@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowRight,
   BellRing,
+  CarFront,
   CheckCircle2,
   ShieldCheck,
   Wrench,
@@ -23,6 +27,8 @@ interface ApprovalDetails {
   odometerPhotoUrl: string;
   performedAt: string;
   nextServiceKm: number | null;
+  isUnclaimed: boolean;
+  isLoggedIn: boolean;
   shareHistoryConsent: boolean;
   recallContactConsent: boolean;
 }
@@ -34,6 +40,8 @@ export function CustomerApprovalClient({
   token: string;
   initial: ApprovalDetails;
 }) {
+  const router = useRouter();
+  const [isUnclaimed, setIsUnclaimed] = useState(initial.isUnclaimed);
   const [shareHistory, setShareHistory] = useState(initial.shareHistoryConsent);
   const [recallContact, setRecallContact] = useState(initial.recallContactConsent);
   const [saving, setSaving] = useState(false);
@@ -59,9 +67,17 @@ export function CustomerApprovalClient({
         setError(data.error ?? "Tercihler kaydedilemedi.");
         return;
       }
+      if (data.claimed) {
+        setIsUnclaimed(false);
+      }
       setShareHistory(nextHistory);
       setRecallContact(nextRecall);
-      setSavedNotice("Gizlilik ve iletişim tercihleriniz güncellendi.");
+      setSavedNotice(
+        data.claimed
+          ? "Aracınız hesabınıza bağlandı ve tüm bakım kayıtları aktarıldı!"
+          : "Gizlilik ve iletişim tercihleriniz güncellendi."
+      );
+      router.refresh();
     } catch {
       setError("Sunucu bağlantı hatası.");
     } finally {
@@ -72,6 +88,48 @@ export function CustomerApprovalClient({
   return (
     <div className="space-y-5">
       {/* Service Header Card */}
+      {isUnclaimed && (
+        <section className="rounded-3xl border-2 border-electric bg-gradient-to-r from-[#EFF6FF] via-white to-[#ECFDF5] p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-electric text-white">
+                <CarFront className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-navy">
+                  Bu Araç Henüz Hesabınıza Bağlı Değil
+                </p>
+                <p className="mt-0.5 text-xs font-medium text-slate-700">
+                  {initial.isLoggedIn
+                    ? "Tek tıkla aracı hesabınıza bağlayıp yapılan tüm bakım kayıtlarını görüntüleyebilirsiniz."
+                    : "Ücretsiz SERVIQ üyeliğinizi tamamladığınız anda bu araç ve yapılan bakım kayıtları otomatik olarak panelinize bağlanır."}
+                </p>
+              </div>
+            </div>
+
+            {initial.isLoggedIn ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => saveConsents(true, true)}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-5 text-xs font-extrabold text-white shadow-sm transition hover:brightness-95"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Bu Aracı Hesabıma Bağla &amp; İzinleri Kaydet
+              </button>
+            ) : (
+              <Link
+                href={`/giris?intent=owner&claimToken=${encodeURIComponent(token)}`}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-xs font-extrabold text-white shadow-sm transition hover:bg-electric-dark"
+              >
+                Ücretsiz Üye Ol / Giriş Yap ve Sahiplen
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
+
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -158,8 +216,13 @@ export function CustomerApprovalClient({
         </h2>
 
         {savedNotice && (
-          <div className="rounded-xl border border-digital-green/30 bg-digital-green/10 px-4 py-2.5 text-xs font-bold text-navy">
-            {savedNotice}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-digital-green/30 bg-digital-green/10 px-4 py-2.5 text-xs font-bold text-navy">
+            <span>{savedNotice}</span>
+            {!isUnclaimed && initial.isLoggedIn && (
+              <Link href="/panel" className="font-extrabold text-electric underline">
+                Panelime Git →
+              </Link>
+            )}
           </div>
         )}
         {error && (

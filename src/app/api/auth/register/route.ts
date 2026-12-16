@@ -10,6 +10,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { hashPassword, normalizeEmail } from "@/lib/password-core";
 import { normalizeTrPhone } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
+import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 
 const baseFields = {
   email: z.string().trim().email("Geçerli bir e-posta adresi giriniz."),
@@ -29,6 +30,7 @@ const baseFields = {
       message: "Devam etmek için yasal onay kutusunu işaretlemelisiniz.",
     }),
   optionalConsent: z.boolean().optional().default(false),
+  claimToken: z.string().trim().optional(),
 };
 
 const registerSchema = z.discriminatedUnion("role", [
@@ -149,11 +151,25 @@ export async function POST(request: Request) {
       },
     });
 
+    let claimedVehicle = false;
+    if (
+      data.claimToken &&
+      createdUser.role !== UserRole.SERVICE_ADMIN
+    ) {
+      const claimResult = await claimVehicleByApprovalToken({
+        token: data.claimToken,
+        userId: createdUser.id,
+        grantConsents: data.optionalConsent,
+      });
+      claimedVehicle = claimResult.claimed;
+    }
+
     await createAuthSession(createdUser.id, request.headers.get("user-agent"));
 
     return NextResponse.json(
       {
         ok: true,
+        claimedVehicle,
         role: createdUser.role,
         redirectTo: getHomePathForRole(createdUser.role),
       },

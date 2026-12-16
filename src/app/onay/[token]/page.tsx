@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ConsentScope, ConsentStatus } from "@prisma/client";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
-import { hashSessionToken } from "@/lib/auth";
+import { getCurrentUser, hashSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -14,6 +14,7 @@ export default async function CustomerApprovalPage({
 }) {
   const { token } = await params;
   const approvalTokenHash = token.length >= 16 ? hashSessionToken(token) : "";
+  const currentUser = await getCurrentUser();
 
   const record = approvalTokenHash
     ? await prisma.maintenanceRecord.findFirst({
@@ -28,6 +29,7 @@ export default async function CustomerApprovalPage({
           vehicle: {
             select: {
               id: true,
+              ownerId: true,
               brand: true,
               model: true,
               year: true,
@@ -110,6 +112,8 @@ export default async function CustomerApprovalPage({
               odometerPhotoUrl: record.odometerPhotoUrl,
               performedAt: record.performedAt.toISOString(),
               nextServiceKm: record.nextServiceKm,
+              isUnclaimed: record.vehicle.ownerId === null,
+              isLoggedIn: Boolean(currentUser),
               shareHistoryConsent:
                 historyConsent?.status === ConsentStatus.ACTIVE,
               recallContactConsent:

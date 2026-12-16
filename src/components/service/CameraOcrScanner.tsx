@@ -4,7 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, ScanLine, ShieldCheck, StopCircle } from "lucide-react";
 
 interface CameraOcrScannerProps {
-  onOpenSession: (payload: { vin?: string; plate?: string }) => Promise<boolean>;
+  onOpenSession: (payload: {
+    vin?: string;
+    plate?: string;
+  }) => Promise<"opened" | "not_found" | "error">;
   showDevHint?: boolean;
 }
 
@@ -201,12 +204,12 @@ export function CameraOcrScanner({
     setError(null);
     setSubmitting(true);
     try {
-      const ok = await onOpenSession({
+      const outcome = await onOpenSession({
         vin: vinInput.trim() || undefined,
         plate: plateInput.trim() || undefined,
       });
-      if (ok) {
-        // Zero-Knowledge: wipe raw plate & VIN from client state immediately after session opens
+      if (outcome === "opened" || outcome === "not_found") {
+        // Zero-Knowledge: wipe raw plate & VIN from scanner immediately
         setVinInput("");
         setPlateInput("");
         setOcrStatus(null);
@@ -218,7 +221,10 @@ export function CameraOcrScanner({
   }
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <div
+      id="arac-kabul"
+      className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-extrabold text-navy">

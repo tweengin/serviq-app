@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  CarFront,
   CheckCircle2,
   Clock,
   Copy,
@@ -12,8 +13,20 @@ import {
   Lock,
   MessageCircle,
   Sparkles,
+  X,
   XCircle,
 } from "lucide-react";
+import {
+  BODY_TYPE_LABELS,
+  inferBodyType,
+  POPULAR_BRAND_PRESETS,
+  type StudioBodyType,
+} from "@/lib/vehicle-catalog";
+import {
+  FUEL_TYPE_OPTIONS,
+  isValidIsoVin,
+  type FuelTypeCode,
+} from "@/lib/vehicle-validation";
 import type { ZeroKnowledgeSessionView } from "@/lib/work-order-access";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
 import { CameraOcrScanner } from "@/components/service/CameraOcrScanner";
@@ -48,12 +61,28 @@ export function ServiceWorkOrderTerminal({
     useState<WhatsappShareResult | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // First-time Service Vehicle Onboarding Card State
+  const [pendingOnboard, setPendingOnboard] = useState<{
+    vin: string;
+    plate: string;
+  } | null>(null);
+  const [onboardVin, setOnboardVin] = useState("");
+  const [onboardPlate, setOnboardPlate] = useState("");
+  const [onboardBrand, setOnboardBrand] = useState("Volkswagen");
+  const [onboardModel, setOnboardModel] = useState("");
+  const [onboardYear, setOnboardYear] = useState("2022");
+  const [onboardFuel, setOnboardFuel] = useState<FuelTypeCode>("BENZIN");
+  const [onboardBody, setOnboardBody] = useState<StudioBodyType>("SEDAN");
+  const [onboardBusy, setOnboardBusy] = useState(false);
+  const [onboardError, setOnboardError] = useState<string | null>(null);
+
   async function handleOpenSession(payload: {
     vin?: string;
     plate?: string;
-  }): Promise<boolean> {
+  }): Promise<"opened" | "not_found" | "error"> {
     setBanner(null);
     setWhatsappShare(null);
+    setOnboardError(null);
 
     try {
       const res = await fetch("/api/work-orders/open", {
@@ -63,14 +92,29 @@ export function ServiceWorkOrderTerminal({
       });
       const data = await res.json();
 
+      if (res.status === 404 && data.code === "VEHICLE_NOT_FOUND") {
+        const cleanVin = (payload.vin ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const cleanPlate = (payload.plate ?? "").toLocaleUpperCase("tr-TR");
+        setPendingOnboard({ vin: cleanVin, plate: cleanPlate });
+        setOnboardVin(cleanVin);
+        setOnboardPlate(cleanPlate);
+        setOnboardBrand("Volkswagen");
+        setOnboardModel("");
+        setOnboardYear("2022");
+        setOnboardFuel("BENZIN");
+        setOnboardBody("SEDAN");
+        return "not_found";
+      }
+
       if (!res.ok) {
         setBanner({
           type: "error",
           text: data.error ?? "İş emri oturumu açılamadı.",
         });
-        return false;
+        return "error";
       }
 
+      setPendingOnboard(null);
       const opened = data.session as ZeroKnowledgeSessionView;
       setSessions((prev) => [
         opened,
@@ -90,10 +134,66 @@ export function ServiceWorkOrderTerminal({
       }
 
       router.refresh();
-      return true;
+      return "opened";
     } catch {
       setBanner({ type: "error", text: "Sunucuya bağlanılamadı." });
-      return false;
+      return "error";
+    }
+  }
+
+  async function handleOnboardSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setOnboardError(null);
+
+    if (!isValidIsoVin(onboardVin)) {
+      setOnboardError(
+        "Şase No (VIN) tam 17 haneli olmalı ve I, O, Q harfleri içermemelidir."
+      );
+      return;
+    }
+
+    setOnboardBusy(true);
+    try {
+      const res = await fetch("/api/work-orders/onboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vin: onboardVin,
+          plate: onboardPlate,
+          brand: onboardBrand,
+          model: onboardModel,
+          year: Number(onboardYear),
+          fuelType: onboardFuel,
+          bodyType: onboardBody,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOnboardError(data.error ?? "Araç sisteme eklenemedi.");
+        return;
+      }
+
+      const opened = data.session as ZeroKnowledgeSessionView;
+      // Zero-Knowledge: wipe raw onboarding VIN/plate immediately once session opens
+      setPendingOnboard(null);
+      setOnboardVin("");
+      setOnboardPlate("");
+      setOnboardModel("");
+      setSessions((prev) => [
+        opened,
+        ...prev.filter((s) => s.sessionId !== opened.sessionId),
+      ]);
+      setBanner({
+        type: "info",
+        text: data.newlyOnboarded
+          ? "Araç ilk kez şifreli olarak sisteme eklendi ve bakım oturumu açıldı. Müşteri üye olana dek kayıt ortak havuzda diğer servislere gizli kalır."
+          : "Mevcut araç üzerinden bakım oturumu açıldı.",
+      });
+      router.refresh();
+    } catch {
+      setOnboardError("Sunucuya bağlanılamadı.");
+    } finally {
+      setOnboardBusy(false);
     }
   }
 
@@ -148,6 +248,203 @@ export function ServiceWorkOrderTerminal({
         onOpenSession={handleOpenSession}
         showDevHint={showDevHint}
       />
+
+      {/* Service-First Vehicle Onboarding Confirmation Card */}
+      {pendingOnboard && (
+        <form
+          onSubmit={handleOnboardSubmit}
+          className="space-y-4 rounded-3xl border-2 border-electric bg-white p-5 shadow-md sm:p-6"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-electric/10 text-electric">
+                <CarFront className="h-5 w-5" />
+              </div>
+              <div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2.5 py-0.5 text-[11px] font-extrabold text-navy">
+                  İlk Kez Karşılaşılan Araç
+                </span>
+                <h3 className="mt-1 text-base font-extrabold text-navy sm:text-lg">
+                  Bu araç sistemde kayıtlı değil — Sisteme ilk kez ekleyip bakım
+                  başlatın
+                </h3>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPendingOnboard(null)}
+              aria-label="Kapat"
+              className="rounded-xl p-2 text-slate-muted hover:bg-cloud hover:text-navy"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {onboardError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700">
+              {onboardError}
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-navy">
+                  Şase No / VIN (17 Hane Zorunlu)
+                </label>
+                <span
+                  className={`text-[11px] font-bold ${
+                    isValidIsoVin(onboardVin)
+                      ? "text-digital-green"
+                      : "text-amber-warn"
+                  }`}
+                >
+                  {isValidIsoVin(onboardVin)
+                    ? "17 Hane Geçerli ✓"
+                    : `${onboardVin.length}/17 (I, O, Q hariç)`}
+                </span>
+              </div>
+              <input
+                type="text"
+                required
+                maxLength={17}
+                value={onboardVin}
+                onChange={(e) =>
+                  setOnboardVin(
+                    e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+                  )
+                }
+                placeholder="WVWZZZ1KZAW123456"
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-navy">
+                Plaka (Zorunlu)
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={12}
+                value={onboardPlate}
+                onChange={(e) =>
+                  setOnboardPlate(e.target.value.toLocaleUpperCase("tr-TR"))
+                }
+                placeholder="34 ABC 123"
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-navy">Marka</label>
+              <input
+                list="onboard-brands"
+                required
+                value={onboardBrand}
+                onChange={(e) => setOnboardBrand(e.target.value)}
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+              />
+              <datalist id="onboard-brands">
+                {POPULAR_BRAND_PRESETS.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-navy">Model</label>
+              <input
+                type="text"
+                required
+                value={onboardModel}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setOnboardModel(next);
+                  setOnboardBody(inferBodyType(onboardBrand, next, onboardBody));
+                }}
+                placeholder="Örn. Polo, Golf, Corolla, Egea"
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+              <div>
+                <label className="block text-xs font-bold text-navy">Yıl</label>
+                <input
+                  type="number"
+                  min={1980}
+                  max={2028}
+                  required
+                  value={onboardYear}
+                  onChange={(e) => setOnboardYear(e.target.value)}
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-navy">
+                  Yakıt Tipi
+                </label>
+                <select
+                  value={onboardFuel}
+                  onChange={(e) =>
+                    setOnboardFuel(e.target.value as FuelTypeCode)
+                  }
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-navy focus:border-electric focus:outline-none sm:text-sm"
+                >
+                  {FUEL_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-navy">
+                  Kasa Tipi
+                </label>
+                <select
+                  value={onboardBody}
+                  onChange={(e) =>
+                    setOnboardBody(e.target.value as StudioBodyType)
+                  }
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-navy focus:border-electric focus:outline-none sm:text-sm"
+                >
+                  {(Object.keys(BODY_TYPE_LABELS) as StudioBodyType[]).map(
+                    (bt) => (
+                      <option key={bt} value={bt}>
+                        {BODY_TYPE_LABELS[bt]}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-cloud px-4 py-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+              <Lock className="h-4 w-4 shrink-0 text-digital-green" />
+              Müşteri üye olup onay verene kadar bakım kaydı ortak havuzda diğer
+              servislere gizli kalır.
+            </span>
+
+            <button
+              type="submit"
+              disabled={onboardBusy || !isValidIsoVin(onboardVin)}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-electric px-5 text-xs font-extrabold text-white shadow-sm transition hover:bg-electric-dark disabled:opacity-50 sm:text-sm"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {onboardBusy
+                ? "Ekleniyor..."
+                : "Sisteme Ekle ve Bakım Oturumunu Başlat"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {banner && (
         <div
@@ -244,7 +541,7 @@ export function ServiceWorkOrderTerminal({
                 className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-muted">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-muted">
                     <Clock className="h-4 w-4 text-electric" />
                     <span>
                       Oturum Bitiş:{" "}
@@ -253,6 +550,11 @@ export function ServiceWorkOrderTerminal({
                         minute: "2-digit",
                       })}
                     </span>
+                    {s.vehicle.isUnclaimed && (
+                      <span className="rounded-full bg-amber-warn/15 px-2.5 py-0.5 text-[11px] font-extrabold text-navy">
+                        Müşteri Henüz Üye Değil (Yalnızca Servisinize Görünür)
+                      </span>
+                    )}
                   </div>
 
                   <button

@@ -3,10 +3,12 @@ import { z } from "zod";
 import { createAuthSession, getHomePathForRole } from "@/lib/auth";
 import { normalizeEmail, verifyPassword } from "@/lib/password-core";
 import { prisma } from "@/lib/prisma";
+import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Geçerli bir e-posta adresi giriniz."),
   password: z.string().min(1, "Şifre zorunludur."),
+  claimToken: z.string().trim().optional(),
 });
 
 export async function POST(request: Request) {
@@ -30,6 +32,17 @@ export async function POST(request: Request) {
         { error: "E-posta adresi veya şifre hatalı." },
         { status: 401 }
       );
+    }
+
+    if (
+      parsed.data.claimToken &&
+      user.role !== "SERVICE_ADMIN"
+    ) {
+      await claimVehicleByApprovalToken({
+        token: parsed.data.claimToken,
+        userId: user.id,
+        grantConsents: true,
+      });
     }
 
     await createAuthSession(user.id, request.headers.get("user-agent"));

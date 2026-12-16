@@ -7,6 +7,7 @@ import {
   VehicleBodyType,
 } from "@prisma/client";
 import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import {
   decryptSensitive,
@@ -16,12 +17,16 @@ import {
 } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { inferBodyType } from "@/lib/vehicle-catalog";
+import { VIN_ISO_REGEX } from "@/lib/vehicle-validation";
 
 const createVehicleSchema = z.object({
   vin: z
     .string()
     .transform((v) => normalizeVin(v))
-    .refine((v) => v.length === 17, "Şase numarası 17 karakter olmalıdır."),
+    .refine(
+      (v) => VIN_ISO_REGEX.test(v),
+      "Şase numarası geçerli 17 karakter olmalıdır (I, O, Q harfleri kullanılmaz)."
+    ),
   plate: z
     .string()
     .trim()
@@ -35,8 +40,12 @@ const createVehicleSchema = z.object({
     .min(1980, "Geçerli bir model yılı giriniz.")
     .max(2028, "Geçerli bir model yılı giriniz."),
   currentKm: z.coerce.number().int().min(0).max(2000000),
+  fuelType: z
+    .enum(["BENZIN", "DIZEL", "LPG", "HIBRIT", "ELEKTRIK"])
+    .optional(),
   bodyType: z.enum(["HATCHBACK", "SEDAN", "SUV", "COMMERCIAL"]).optional(),
   shareHistoryWithPro: z.boolean().optional().default(true),
+  ruhsatConfirmed: z.boolean().optional().default(true),
 });
 
 export async function GET() {
@@ -134,20 +143,110 @@ export async function POST(request: Request) {
     const data = parsed.data;
     const identifiers = prepareVehicleIdentifiers(data.vin, data.plate);
 
-    const duplicate = await prisma.vehicle.findUnique({
+    const existing = await prisma.vehicle.findUnique({
       where: { vinHash: identifiers.vinHash },
-      select: { id: true },
+      select: {
+        id: true,
+        ownerId: true,
+        currentKm: true,
+        _count: { select: { maintenanceRecords: true } },
+      },
     });
 
-    if (duplicate) {
+    if (existing && existing.ownerId !== null) {
       return NextResponse.json(
-        { error: "Bu şase numarasıyla kayıtlı bir araç zaten mevcut." },
+        {
+          error:
+            existing.ownerId === user.id
+              ? "Bu araç zaten hesabınızda kayıtlı."
+              : "Bu şase numarasıyla kayıtlı bir araç başka bir hesaba tanımlı.",
+        },
         { status: 409 }
       );
     }
 
     const bodyType = (data.bodyType ??
       inferBodyType(data.brand, data.model, "SEDAN")) as VehicleBodyType;
+
+    // Auto-claim existing service-onboarded vehicle (ownerId === null) without creating duplicate
+    if (existing && existing.ownerId === null) {
+      const claimedVehicle = await prisma.$transaction(async (tx) => {
+        const vehicle = await tx.vehicle.update({
+          where: { id: existing.id },
+          data: {
+            ownerId: user.id,
+            plateEncrypted: identifiers.plateEncrypted,
+            plateHash: identifiers.plateHash,
+            brand: data.brand,
+            model: data.model,
+            year: data.year,
+            fuelType: data.fuelType ?? undefined,
+            bodyType,
+            currentKm: Math.max(existing.currentKm, data.currentKm),
+          },
+        });
+
+        if (data.shareHistoryWithPro) {
+          const existingConsent = await tx.vehicleConsent.findFirst({
+            where: {
+              vehicleId: vehicle.id,
+              scope: ConsentScope.SERVICE_HISTORY_READ,
+            },
+            select: { id: true },
+          });
+          if (existingConsent) {
+            await tx.vehicleConsent.update({
+              where: { id: existingConsent.id },
+              data: {
+                grantedByUserId: user.id,
+                status: ConsentStatus.ACTIVE,
+                revokedAt: null,
+                grantedAt: new Date(),
+              },
+            });
+          } else {
+            await tx.vehicleConsent.create({
+              data: {
+                vehicleId: vehicle.id,
+                grantedByUserId: user.id,
+                scope: ConsentScope.SERVICE_HISTORY_READ,
+                status: ConsentStatus.ACTIVE,
+              },
+            });
+          }
+        }
+
+        return vehicle;
+      });
+
+      await writeAuditLog({
+        actorUserId: user.id,
+        actorRole: user.role,
+        action: "OWNER_CLAIMED_VEHICLE_BY_VIN",
+        targetType: "Vehicle",
+        targetId: claimedVehicle.id,
+        metadata: {
+          importedRecordsCount: existing._count.maintenanceRecords,
+        },
+      });
+
+      return NextResponse.json(
+        {
+          ok: true,
+          claimed: true,
+          importedRecordsCount: existing._count.maintenanceRecords,
+          vehicle: {
+            id: claimedVehicle.id,
+            brand: claimedVehicle.brand,
+            model: claimedVehicle.model,
+            year: claimedVehicle.year,
+            bodyType: claimedVehicle.bodyType,
+            currentKm: claimedVehicle.currentKm,
+          },
+        },
+        { status: 200 }
+      );
+    }
 
     const created = await prisma.$transaction(async (tx) => {
       const vehicle = await tx.vehicle.create({
@@ -160,6 +259,7 @@ export async function POST(request: Request) {
           brand: data.brand,
           model: data.model,
           year: data.year,
+          fuelType: data.fuelType ?? null,
           bodyType,
           currentKm: data.currentKm,
         },

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth";
 import { isGoogleOAuthConfigured } from "@/lib/oauth";
+import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { EmailAuthForm } from "@/components/auth/EmailAuthForm";
@@ -10,14 +11,27 @@ import { EmailAuthForm } from "@/components/auth/EmailAuthForm";
 export default async function GirisPage({
   searchParams,
 }: {
-  searchParams: Promise<{ intent?: string; oauth_notice?: string }>;
+  searchParams: Promise<{
+    intent?: string;
+    oauth_notice?: string;
+    claimToken?: string;
+  }>;
 }) {
   const user = await getCurrentUser();
+  const params = await searchParams;
+  const claimToken = params.claimToken?.trim() || undefined;
+
   if (user) {
+    if (claimToken && user.role !== "SERVICE_ADMIN") {
+      await claimVehicleByApprovalToken({
+        token: claimToken,
+        userId: user.id,
+        grantConsents: true,
+      });
+    }
     redirect(getHomePathForRole(user.role));
   }
 
-  const params = await searchParams;
   const isServiceIntent = params.intent === "service";
 
   return (
@@ -53,10 +67,11 @@ export default async function GirisPage({
 
           <div className="mt-5">
             <EmailAuthForm
-              initialMode={isServiceIntent ? "register" : "login"}
+              initialMode={isServiceIntent || Boolean(claimToken) ? "register" : "login"}
               initialRole={isServiceIntent ? "SERVICE_ADMIN" : "OWNER"}
               googleConfigured={isGoogleOAuthConfigured()}
               oauthNotice={params.oauth_notice}
+              claimToken={claimToken}
               showDevHelpers={process.env.NODE_ENV !== "production"}
             />
           </div>

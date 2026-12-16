@@ -35,9 +35,11 @@ export interface ZeroKnowledgeSessionView {
     brand: string;
     model: string;
     year: number;
+    fuelType: string | null;
     bodyType: StudioBodyType;
     currentKm: number;
     nextServiceKm: number | null;
+    isUnclaimed: boolean;
   };
   isProActive: boolean;
   hasOwnerConsent: boolean;
@@ -106,9 +108,11 @@ export async function buildZeroKnowledgeSessionView(
       vehicle: {
         select: {
           id: true,
+          ownerId: true,
           brand: true,
           model: true,
           year: true,
+          fuelType: true,
           bodyType: true,
           currentKm: true,
           consents: {
@@ -142,7 +146,9 @@ export async function buildZeroKnowledgeSessionView(
   if (!session) return null;
 
   const isPro = isServiceProActive(serviceCenter);
-  const hasOwnerConsent = session.vehicle.consents.length > 0;
+  const isClaimedByOwner = session.vehicle.ownerId !== null;
+  const hasOwnerConsent =
+    isClaimedByOwner && session.vehicle.consents.length > 0;
   const allRecords = session.vehicle.maintenanceRecords;
 
   const ownRecords = allRecords.filter(
@@ -152,11 +158,18 @@ export async function buildZeroKnowledgeSessionView(
     (r) => r.serviceCenterId !== serviceCenter.id
   );
 
+  // CRITICAL privacy safeguard:
+  // If vehicle has not been claimed by its owner yet (ownerId === null),
+  // NEVER reveal or even count records created by other services in the shared pool.
   let selectedRecords = ownRecords;
-  let lockedOtherRecordsCount = otherRecords.length;
+  let lockedOtherRecordsCount = isClaimedByOwner ? otherRecords.length : 0;
   let lockReason: ZeroKnowledgeSessionView["lockReason"] = null;
 
-  if (isPro && hasOwnerConsent) {
+  if (!isClaimedByOwner) {
+    selectedRecords = ownRecords;
+    lockedOtherRecordsCount = 0;
+    lockReason = null;
+  } else if (isPro && hasOwnerConsent) {
     selectedRecords = allRecords;
     lockedOtherRecordsCount = 0;
     lockReason = null;
@@ -178,9 +191,11 @@ export async function buildZeroKnowledgeSessionView(
       brand: session.vehicle.brand,
       model: session.vehicle.model,
       year: session.vehicle.year,
+      fuelType: session.vehicle.fuelType,
       bodyType: session.vehicle.bodyType,
       currentKm: session.vehicle.currentKm,
       nextServiceKm,
+      isUnclaimed: !isClaimedByOwner,
     },
     isProActive: isPro,
     hasOwnerConsent,

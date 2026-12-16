@@ -21,6 +21,7 @@ import { decryptSensitive } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { resolveVehicleVisual } from "@/lib/vehicle-catalog";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
+import { AddVehicleForm } from "@/components/vehicle/AddVehicleForm";
 import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard";
 import { ServiceActivityChart } from "@/components/vehicle/ServiceActivityChart";
 import { OwnerInboxCard } from "@/components/owner/OwnerInboxCard";
@@ -180,24 +181,25 @@ export default async function PanelPage() {
           </div>
         </section>
       ) : (
-        <section className="serviq-card relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-r from-[#E6F0FF] via-[#F4F8FF] to-white p-6 text-center sm:text-left">
+        <section className="serviq-card relative space-y-4 overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-r from-[#E6F0FF] via-[#F4F8FF] to-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-xl font-extrabold text-navy">
                 Hoş Geldiniz, {user.fullName}
               </h1>
               <p className="mt-1 text-sm font-medium text-slate-muted">
-                Henüz kayıtlı aracınız yok. Stüdyo dijital araç kimliğinizi hemen
-                oluşturun.
+                Plaka ve şase numaranızla aracınızı ekleyin — serviste daha önce
+                bakım yapıldıysa tüm geçmişi otomatik hesabınıza bağlanır.
               </p>
             </div>
             <Link
               href="/araclarim"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-electric px-6 text-sm font-bold text-white shadow-sm"
+              className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 text-xs font-extrabold text-navy transition hover:border-electric"
             >
-              İlk Aracımı Ekle
+              Garaj Sayfası →
             </Link>
           </div>
+          <AddVehicleForm />
         </section>
       )}
 

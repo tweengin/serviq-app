@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     let vehicle = vinHash
       ? await prisma.vehicle.findUnique({
           where: { vinHash },
-          select: { id: true, plateHash: true },
+          select: { id: true, plateHash: true, ownerId: true },
         })
       : null;
 
@@ -87,23 +87,30 @@ export async function POST(request: Request) {
     if (!vehicle && plateHash) {
       vehicle = await prisma.vehicle.findFirst({
         where: { plateHash },
-        select: { id: true, plateHash: true },
+        select: { id: true, plateHash: true, ownerId: true },
       });
     }
 
     if (!vehicle) {
       return NextResponse.json(
         {
+          code: "VEHICLE_NOT_FOUND",
+          canOnboard: true,
           error:
-            "Bu şase veya plakaya ait SERVIQ araç kaydı bulunamadı. Araç sahibinin aracı eklemesi gerekir.",
+            "Bu araç sistemde kayıtlı değil — Sisteme ilk kez ekleyip bakım başlatın.",
         },
         { status: 404 }
       );
     }
 
-    // Plate Change Detection: same vin_hash, different plate scanned
+    // Plate Change Detection: only when vehicle has a registered owner
     let plateChangeDetected = false;
-    if (matchedByVin && plateHash && plateHash !== vehicle.plateHash) {
+    if (
+      vehicle.ownerId !== null &&
+      matchedByVin &&
+      plateHash &&
+      plateHash !== vehicle.plateHash
+    ) {
       plateChangeDetected = true;
       const existingProposal = await prisma.plateChangeProposal.findFirst({
         where: {

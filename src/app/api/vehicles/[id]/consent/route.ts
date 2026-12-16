@@ -26,7 +26,14 @@ export async function POST(
   if (!vehicle) {
     return NextResponse.json({ error: "Araç bulunamadı." }, { status: 404 });
   }
-  if (vehicle.ownerId !== user.id && user.role !== UserRole.PLATFORM_ADMIN) {
+  if (!vehicle.ownerId) {
+    return NextResponse.json(
+      { error: "Araç henüz bir kullanıcı hesabına bağlı değil." },
+      { status: 400 }
+    );
+  }
+  const vehicleOwnerId = vehicle.ownerId;
+  if (vehicleOwnerId !== user.id && user.role !== UserRole.PLATFORM_ADMIN) {
     return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 403 });
   }
 
@@ -61,7 +68,7 @@ export async function POST(
     await prisma.vehicleConsent.create({
       data: {
         vehicleId: vehicle.id,
-        grantedByUserId: vehicle.ownerId,
+        grantedByUserId: vehicleOwnerId,
         scope: ConsentScope.SERVICE_HISTORY_READ,
         status: ConsentStatus.ACTIVE,
       },
