@@ -58,14 +58,14 @@ export default async function CustomerApprovalPage({
 
   return (
     <div className="min-h-screen bg-cloud text-navy">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-          <Link href="/">
-            <ServiqLogo variant="light" />
+      <header className="border-b border-white/10 bg-navy text-white">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3">
+          <Link href="/" className="shrink-0">
+            <ServiqLogo variant="dark" size="sm" />
           </Link>
           <Link
             href="/giris"
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-xs font-bold text-navy hover:border-electric"
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/20"
           >
             <ArrowLeft className="h-4 w-4" />
             Panele Gir

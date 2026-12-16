@@ -19,6 +19,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
+import { ProcessStoryAnimation } from "@/components/home/ProcessStoryAnimation";
 
 function SocialLinks({ tone = "dark" }: { tone?: "dark" | "light" }) {
   const btnClass =
@@ -249,58 +250,9 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 3-Step Visual "Basit ve İşlevsel" Flow */}
+        {/* Interactive 4-Step Process Animation (Mobile Swipe + Mascot) */}
         <section id="nasil-calisir" className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
-              {
-                step: "01",
-                icon: ScanLine,
-                title: "Serviste Okut",
-                tag: "Plaka/Şase serviste eşleşir",
-                color: "bg-electric text-white",
-              },
-              {
-                step: "02",
-                icon: Camera,
-                title: "Kadranı Çek & Kaydet",
-                tag: "60 saniyede kanıtlı işlem",
-                color: "bg-navy text-white",
-              },
-              {
-                step: "03",
-                icon: MessageCircle,
-                title: "Tek Tık Paylaş",
-                tag: "WhatsApp özeti & gizlilik izni",
-                color: "bg-digital-green text-white",
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.step}
-                  className="serviq-card flex items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-5"
-                >
-                  <div
-                    className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${item.color}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-slate-muted">
-                      Adım {item.step}
-                    </p>
-                    <h2 className="text-base font-extrabold text-navy">
-                      {item.title}
-                    </h2>
-                    <p className="text-sm font-medium text-slate-muted">
-                      {item.tag}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <ProcessStoryAnimation />
         </section>
 
         {/* Cinematic Highway Journey Banner */}

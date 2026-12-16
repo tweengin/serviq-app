@@ -112,27 +112,37 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
-        {/* Top Header (Mobile + Desktop) */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
-          <div className="lg:hidden">
-            <Link href="/">
-              <ServiqLogo variant="light" />
+        {/* Top Header (Mobile + Desktop — Deep Navy Unified) */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-white/10 bg-navy px-4 text-white sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+            <Link href="/" className="shrink-0">
+              <ServiqLogo variant="dark" size="sm" />
             </Link>
+            <div className="min-w-0 border-l border-white/15 pl-2.5">
+              <p className="truncate text-xs font-extrabold text-white">
+                {user.fullName}
+              </p>
+              <p className="truncate text-[10px] font-bold text-slate-300">
+                {user.role === "PLATFORM_ADMIN"
+                  ? "Süper Admin"
+                  : "Araç Sahibi"}
+              </p>
+            </div>
           </div>
           <div className="hidden lg:block">
-            <p className="text-sm font-semibold text-slate-muted">
+            <p className="text-sm font-semibold text-slate-300">
               Dijital Araç Geçmişi Ağı
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="hidden rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy sm:inline-flex">
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-white sm:inline-flex">
               {user.fullName}
             </span>
             <button
               type="button"
               aria-label="Bildirimler"
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-200 bg-white text-navy transition hover:border-electric hover:text-electric"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:border-electric hover:bg-white/15"
             >
               <Bell className="h-5 w-5" />
             </button>

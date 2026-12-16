@@ -6,11 +6,13 @@ import { LogOut } from "lucide-react";
 
 interface LogoutButtonProps {
   variant?: "light" | "dark";
+  compactOnMobile?: boolean;
   className?: string;
 }
 
 export function LogoutButton({
   variant = "light",
+  compactOnMobile = false,
   className = "",
 }: LogoutButtonProps) {
   const router = useRouter();
@@ -37,10 +39,15 @@ export function LogoutButton({
       type="button"
       onClick={handleLogout}
       disabled={loading}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${baseStyle} ${className}`}
+      aria-label={loading ? "Çıkılıyor..." : "Çıkış Yap"}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition disabled:opacity-60 ${
+        compactOnMobile ? "min-w-12 px-3 sm:px-4" : "px-4"
+      } ${baseStyle} ${className}`}
     >
-      <LogOut className="h-4 w-4" />
-      <span>{loading ? "Çıkılıyor..." : "Çıkış Yap"}</span>
+      <LogOut className="h-4 w-4 shrink-0" />
+      <span className={compactOnMobile ? "hidden sm:inline" : ""}>
+        {loading ? "Çıkılıyor..." : "Çıkış Yap"}
+      </span>
     </button>
   );
 }

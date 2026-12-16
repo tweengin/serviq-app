@@ -194,7 +194,6 @@ async function main() {
       district: "Ümraniye",
       tier: ServiceTier.PRO,
       proStatus: ProApprovalStatus.TRIAL,
-      trialEndsAt,
       isVerified: true,
       googlePlaceId: "ChIJ_PILOT_SENTURK_UMRANIYE",
       phone: "+90 216 555 01 02",

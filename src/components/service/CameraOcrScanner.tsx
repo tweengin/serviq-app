@@ -39,6 +39,7 @@ export function CameraOcrScanner({
   const streamRef = useRef<MediaStream | null>(null);
 
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
@@ -48,6 +49,10 @@ export function CameraOcrScanner({
   const [plateInput, setPlateInput] = useState("");
 
   function stopCamera() {
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -56,14 +61,36 @@ export function CameraOcrScanner({
   }
 
   useEffect(() => {
+    const videoEl = videoRef.current;
     return () => {
+      if (videoEl) {
+        videoEl.pause();
+        videoEl.srcObject = null;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
       }
     };
   }, []);
 
+  useEffect(() => {
+    if (!cameraActive || !streamRef.current || !videoRef.current) return;
+    const video = videoRef.current;
+    if (video.srcObject !== streamRef.current) {
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = streamRef.current;
+    }
+    void video.play().catch(() => {});
+  }, [cameraActive]);
+
   async function startCamera() {
+    if (cameraStarting) return;
+    if (streamRef.current) {
+      stopCamera();
+    }
+
     setError(null);
     setOcrStatus(null);
 
@@ -74,23 +101,39 @@ export function CameraOcrScanner({
       return;
     }
 
+    setCameraStarting(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
         audio: false,
       });
       streamRef.current = stream;
       setCameraActive(true);
 
-      requestAnimationFrame(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+      const video = videoRef.current;
+      if (video) {
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "true");
+        video.setAttribute("webkit-playsinline", "true");
+        video.srcObject = stream;
+        try {
+          await video.play();
+        } catch {
+          // Fallback handled by onLoadedMetadata + useEffect
         }
-      });
+      }
     } catch {
+      stopCamera();
       setError(
         "Kamera izni verilmedi veya HTTPS gerekiyor. Aşağıdan fotoğraf seçebilir veya kodu doğrulayabilirsiniz."
       );
+    } finally {
+      setCameraStarting(false);
     }
   }
 
@@ -129,9 +172,15 @@ export function CameraOcrScanner({
   async function captureVideoFrame() {
     if (!videoRef.current) return;
     const video = videoRef.current;
+    if (!video.videoWidth || !video.videoHeight) {
+      setOcrStatus(
+        "Kamera görüntüsü henüz hazır değil, 1 saniye bekleyip tekrar dokunun."
+      );
+      return;
+    }
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -189,39 +238,42 @@ export function CameraOcrScanner({
 
       {/* Camera Viewfinder */}
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-navy">
-        {cameraActive ? (
-          <div className="relative aspect-video w-full">
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className="h-full w-full object-cover"
-            />
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-              <div className="h-24 w-full max-w-sm rounded-xl border-2 border-amber-warn shadow-[0_0_0_9999px_rgba(16,26,43,0.45)]" />
-            </div>
-            <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2 px-4">
-              <button
-                type="button"
-                onClick={captureVideoFrame}
-                disabled={ocrBusy}
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white shadow"
-              >
-                <ScanLine className="h-4 w-4" />
-                Kareyi Oku (OCR)
-              </button>
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white/90 px-4 text-sm font-bold text-navy"
-              >
-                <StopCircle className="h-4 w-4" />
-                Kapat
-              </button>
-            </div>
+        <div className={cameraActive ? "relative aspect-video w-full" : "hidden"}>
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            onLoadedMetadata={(e) => {
+              void e.currentTarget.play().catch(() => {});
+            }}
+            className="h-full w-full object-cover"
+          />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+            <div className="h-24 w-full max-w-sm rounded-xl border-2 border-amber-warn shadow-[0_0_0_9999px_rgba(16,26,43,0.45)]" />
           </div>
-        ) : (
+          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2 px-4">
+            <button
+              type="button"
+              onClick={captureVideoFrame}
+              disabled={ocrBusy}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white shadow"
+            >
+              <ScanLine className="h-4 w-4" />
+              Kareyi Oku (OCR)
+            </button>
+            <button
+              type="button"
+              onClick={stopCamera}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white/90 px-4 text-sm font-bold text-navy"
+            >
+              <StopCircle className="h-4 w-4" />
+              Kapat
+            </button>
+          </div>
+        </div>
+
+        {!cameraActive && (
           <div className="flex flex-col items-center justify-center gap-3 px-4 py-8 text-center text-white">
             <Camera className="h-8 w-8 text-electric" />
             <p className="max-w-md text-xs font-medium text-slate-300">
@@ -231,11 +283,11 @@ export function CameraOcrScanner({
               <button
                 type="button"
                 onClick={startCamera}
-                disabled={ocrBusy}
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white transition hover:bg-electric-dark"
+                disabled={ocrBusy || cameraStarting}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white transition hover:bg-electric-dark disabled:opacity-60"
               >
                 <Camera className="h-4 w-4" />
-                Kamerayı Aç
+                {cameraStarting ? "Kamera Açılıyor..." : "Kamerayı Aç"}
               </button>
 
               <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-navy-light px-5 text-sm font-bold text-white transition hover:bg-white/15">

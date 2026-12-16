@@ -1,6 +1,22 @@
+import os from "node:os";
 import type { NextConfig } from "next";
 
+function getLocalDevOrigins(): string[] {
+  const origins = new Set<string>(["192.168.1.108", "*.local"]);
+  const nets = os.networkInterfaces();
+  for (const entries of Object.values(nets)) {
+    if (!entries) continue;
+    for (const net of entries) {
+      if (net.family === "IPv4" && !net.internal) {
+        origins.add(net.address);
+      }
+    }
+  }
+  return Array.from(origins);
+}
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins: getLocalDevOrigins(),
   async headers() {
     return [
       {

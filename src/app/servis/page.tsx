@@ -1,4 +1,6 @@
 import Link from "next/link";
+
+export const dynamic = "force-dynamic";
 import {
   ArrowLeft,
   ShieldAlert,
@@ -189,36 +191,74 @@ export default async function ServisPortalPage() {
     vehicleLabel: `${rc.vehicle.year} ${rc.vehicle.brand} ${rc.vehicle.model}`,
   }));
 
-  const trialDaysLeft = serviceCenter
-    ? remainingDays(serviceCenter.trialEndsAt)
+  const activeProEndDate =
+    serviceCenter?.proStatus === ProApprovalStatus.TRIAL &&
+    serviceCenter.trialEndsAt
+      ? serviceCenter.trialEndsAt
+      : serviceCenter?.manualProUntil &&
+          serviceCenter.manualProUntil.getTime() > Date.now()
+        ? serviceCenter.manualProUntil
+        : null;
+
+  const remainingProDays = activeProEndDate
+    ? remainingDays(activeProEndDate)
     : null;
+  const activeProEndLabel = activeProEndDate
+    ? new Intl.DateTimeFormat("tr-TR").format(activeProEndDate)
+    : null;
+
+  const headerTierBadge = isPro
+    ? remainingProDays !== null
+      ? `PRO • ${remainingProDays} gün kaldı`
+      : serviceCenter?.proStatus === ProApprovalStatus.ACTIVE
+        ? "PRO • Aktif"
+        : "PRO"
+    : serviceCenter?.proStatus === ProApprovalStatus.EXPIRED
+      ? "BASIC • Süre doldu"
+      : "BASIC";
 
   return (
     <div className="min-h-screen bg-cloud text-navy">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/">
-            <ServiqLogo variant="light" showTagline />
-          </Link>
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-navy text-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
+            <Link href="/" className="shrink-0">
+              <span className="sm:hidden">
+                <ServiqLogo variant="dark" size="sm" />
+              </span>
+              <span className="hidden sm:inline-flex">
+                <ServiqLogo variant="dark" size="md" showTagline />
+              </span>
+            </Link>
 
-          <div className="flex items-center gap-2">
+            <div className="min-w-0 border-l border-white/15 pl-2.5 sm:pl-3.5">
+              <p className="truncate text-xs font-extrabold text-white sm:text-sm">
+                {serviceCenter ? serviceCenter.name : user.fullName}
+              </p>
+              <p className="truncate text-[11px] font-extrabold text-[#FF4D4F]">
+                {headerTierBadge}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
             {user.role === UserRole.PLATFORM_ADMIN && (
               <Link
                 href="/admin"
-                className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-bold text-white transition hover:bg-navy-light"
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-electric sm:px-4"
               >
                 <ShieldAlert className="h-4 w-4" />
-                Admin
+                <span className="hidden sm:inline">Admin</span>
               </Link>
             )}
             <Link
               href="/"
-              className="hidden min-h-12 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-xs font-bold text-navy transition hover:border-electric sm:inline-flex"
+              className="hidden min-h-12 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/20 sm:inline-flex"
             >
               <ArrowLeft className="h-4 w-4" />
               Ana Sayfa
             </Link>
-            <LogoutButton />
+            <LogoutButton variant="dark" compactOnMobile />
           </div>
         </div>
       </header>
@@ -266,11 +306,10 @@ export default async function ServisPortalPage() {
                   )}
                   {serviceCenter.tier} PAKET
                 </span>
-                <span className="text-xs font-semibold text-slate-300">
+                <span className="text-xs font-semibold text-slate-200">
                   {PRO_STATUS_LABELS[serviceCenter.proStatus]}
-                  {serviceCenter.proStatus === ProApprovalStatus.TRIAL &&
-                  trialDaysLeft !== null
-                    ? ` (${trialDaysLeft} gün kaldı)`
+                  {remainingProDays !== null && activeProEndLabel
+                    ? ` (${remainingProDays} gün kaldı • Bitiş: ${activeProEndLabel})`
                     : ""}
                 </span>
               </div>
