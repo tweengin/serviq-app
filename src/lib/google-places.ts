@@ -154,7 +154,8 @@ export async function searchNearbyNonMemberPlaces(params: {
     const requestBody = hasCoords
       ? {
           includedTypes: ["car_repair"],
-          maxResultCount: 10,
+          rankPreference: "DISTANCE",
+          maxResultCount: 8,
           languageCode: "tr",
           locationRestriction: {
             circle: {
@@ -165,7 +166,7 @@ export async function searchNearbyNonMemberPlaces(params: {
         }
       : {
           textQuery: `${params.district ?? ""} ${params.city ?? "İstanbul"} oto tamir servis`.trim(),
-          maxResultCount: 10,
+          maxResultCount: 8,
           languageCode: "tr",
         };
 
@@ -176,7 +177,7 @@ export async function searchNearbyNonMemberPlaces(params: {
         "X-Goog-Api-Key": apiKey,
         // Strictly Pro-tier FieldMask (cost-controlled)
         "X-Goog-FieldMask":
-          "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri",
+          "places.id,places.displayName,places.formattedAddress,places.location,places.businessStatus,places.googleMapsURI",
       },
       body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(5000),

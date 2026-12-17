@@ -197,6 +197,7 @@ model MaintenanceRecord {
   vehicle            Vehicle              @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   serviceCenterId    String?
   serviceCenter      ServiceCenter?       @relation(fields: [serviceCenterId], references: [id], onDelete: SetNull)
+  externalPlaceId    String?
   workOrderSessionId String?
   workOrderSession   WorkOrderSession?    @relation(fields: [workOrderSessionId], references: [id], onDelete: SetNull)
   categoryId         String?

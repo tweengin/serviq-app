@@ -45,6 +45,7 @@ export interface DirectoryPayload {
   basicServices: DirectoryServiceCard[];
   externalPlaces: ExternalPlaceSummary[];
   externalSource: "google_places" | "local_fallback";
+  memberPlaceIds: string[];
 }
 
 function maskReviewerName(fullName: string): string {
@@ -184,5 +185,6 @@ export async function getDirectoryListing(params: {
     basicServices,
     externalPlaces: external.places,
     externalSource: external.source,
+    memberPlaceIds: excludePlaceIds,
   };
 }

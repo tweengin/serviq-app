@@ -16,8 +16,14 @@ import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
 import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCategoryBadges";
 import { parseCategoryGroups } from "@/lib/maintenance-categories";
 
-export default async function AraclarimPage() {
+export default async function AraclarimPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ placeId?: string }>;
+}) {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
+  const resolvedParams = searchParams ? await searchParams : {};
+  const externalPlaceIdParam = resolvedParams.placeId?.trim() || null;
 
   const [vehicles, categories] = await Promise.all([
     prisma.vehicle.findMany({
@@ -86,7 +92,7 @@ export default async function AraclarimPage() {
         </div>
       ) : (
         <div className="space-y-8">
-          {vehicles.map((v) => {
+          {vehicles.map((v, idx) => {
             const ownerPlate = decryptSensitive(v.plateEncrypted);
             const maskedVin = maskVinForOwner(decryptSensitive(v.vinEncrypted));
             const nextServiceKm =
@@ -135,6 +141,7 @@ export default async function AraclarimPage() {
                   vehicleLabel={`${v.brand} ${v.model}`}
                   currentKm={v.currentKm}
                   categories={categories}
+                  initialExternalPlaceId={idx === 0 ? externalPlaceIdParam : null}
                 />
 
                 <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">

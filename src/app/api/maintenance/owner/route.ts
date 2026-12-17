@@ -8,6 +8,7 @@ const ownerDeclarationSchema = z.object({
   vehicleId: z.string().min(5),
   categoryId: z.string().optional().nullable(),
   title: z.string().trim().min(2, "İşlem başlığı zorunludur.").max(120),
+  externalPlaceId: z.string().trim().max(160).optional().nullable(),
   description: z.string().trim().max(500).optional().nullable(),
   partsSummary: z.string().trim().max(250).optional().nullable(),
   kmAtService: z.coerce.number().int().min(0).max(2000000),
@@ -97,6 +98,7 @@ export async function POST(request: Request) {
         data: {
           vehicleId: vehicle.id,
           categoryId: data.categoryId || null,
+          externalPlaceId: data.externalPlaceId || null,
           source: RecordSource.OWNER_DECLARATION,
           title: data.title,
           description: data.description || null,

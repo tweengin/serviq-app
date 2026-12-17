@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   MapPin,
   Megaphone,
   MessageSquare,
+  Navigation,
   Phone,
   Search,
   Send,
@@ -19,12 +21,18 @@ import {
 } from "lucide-react";
 import type { DirectoryPayload, DirectoryServiceCard } from "@/lib/directory";
 import type { ExternalPlaceEnterpriseDetails } from "@/lib/google-places";
+import { buildFreeGoogleMapsDirUrl } from "@/lib/geo";
 import { getDistrictsByCity, TR_CITIES } from "@/data/tr-locations";
+import { NearbyServiceMapPanel } from "@/components/directory/NearbyServiceMapPanel";
 
 export function ServiceDirectoryClient({
   initialData,
+  mapsApiKey = "",
+  enableInAppRoute = false,
 }: {
   initialData: DirectoryPayload;
+  mapsApiKey?: string;
+  enableInAppRoute?: boolean;
 }) {
   const router = useRouter();
   const [data, setData] = useState<DirectoryPayload>(initialData);
@@ -503,6 +511,13 @@ export function ServiceDirectoryClient({
         </div>
       </form>
 
+      {/* Quota-Optimized Interactive Map, Places (New) & In-App Routes Module */}
+      <NearbyServiceMapPanel
+        apiKey={mapsApiKey}
+        memberPlaceIds={data.memberPlaceIds}
+        enableInAppRoute={enableInAppRoute}
+      />
+
       {/* Tier 1: PRO Member Services */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
@@ -579,6 +594,13 @@ export function ServiceDirectoryClient({
         <div className="grid gap-3 sm:grid-cols-2">
           {data.externalPlaces.map((place) => {
             const detail = placeDetails[place.placeId];
+            const freeDirUrl = buildFreeGoogleMapsDirUrl({
+              destLat: place.latitude,
+              destLng: place.longitude,
+              placeId: place.placeId,
+              queryFallback: `${place.name} ${place.formattedAddress}`,
+            });
+
             return (
               <div
                 key={place.placeId}
@@ -636,6 +658,27 @@ export function ServiceDirectoryClient({
                       : "Telefon & Puanı Göster"}
                   </button>
                 )}
+
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={freeDirUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-digital-green/40 bg-digital-green/10 px-3 text-[11px] font-extrabold text-navy transition hover:bg-digital-green/20"
+                  >
+                    <Navigation className="h-3.5 w-3.5 text-digital-green" />
+                    Yol Tarifi (Ücretsiz)
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+
+                  <Link
+                    href={`/araclarim?placeId=${encodeURIComponent(place.placeId)}`}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-navy transition hover:border-electric"
+                  >
+                    <Wrench className="h-3.5 w-3.5 text-electric" />
+                    Aracıma Bağla
+                  </Link>
+                </div>
               </div>
             );
           })}

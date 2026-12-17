@@ -24,6 +24,7 @@ interface OwnerDeclarationFormProps {
   vehicleLabel: string;
   currentKm: number;
   categories: OwnerCategoryOption[];
+  initialExternalPlaceId?: string | null;
 }
 
 export function OwnerDeclarationForm({
@@ -31,9 +32,13 @@ export function OwnerDeclarationForm({
   vehicleLabel,
   currentKm,
   categories,
+  initialExternalPlaceId = null,
 }: OwnerDeclarationFormProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(initialExternalPlaceId));
+  const [externalPlaceId, setExternalPlaceId] = useState<string | null>(
+    initialExternalPlaceId
+  );
 
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [title, setTitle] = useState(categories[0]?.name ?? "Periyodik Bakım");
@@ -86,6 +91,7 @@ export function OwnerDeclarationForm({
         body: JSON.stringify({
           vehicleId,
           categoryId: categoryId || null,
+          externalPlaceId: externalPlaceId || null,
           title,
           partsSummary: partsSummary.trim() || null,
           kmAtService: Number(kmAtService),
@@ -152,6 +158,22 @@ export function OwnerDeclarationForm({
           <X className="h-5 w-5" />
         </button>
       </div>
+
+      {externalPlaceId && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-digital-green/35 bg-digital-green/10 px-3.5 py-2 text-xs font-bold text-navy">
+          <span>
+            Google Maps Servis Referansı (placeId) bağlı — yalnızca sizin
+            girdiğiniz araç/işlem bilgisi kaydedilir.
+          </span>
+          <button
+            type="button"
+            onClick={() => setExternalPlaceId(null)}
+            className="shrink-0 text-[11px] font-extrabold text-slate-muted hover:text-navy"
+          >
+            Kaldır
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
