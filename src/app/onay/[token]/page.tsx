@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { CustomerApprovalClient } from "@/components/approval/CustomerApprovalClient";
+import { parseCategoryGroups } from "@/lib/maintenance-categories";
 
 export default async function CustomerApprovalPage({
   params,
@@ -107,6 +108,7 @@ export default async function CustomerApprovalPage({
               title: record.title,
               description: record.description,
               partsSummary: record.partsSummary,
+              categoryGroups: parseCategoryGroups(record.categoryItemsJson),
               kmAtService: record.kmAtService,
               kmWarning: record.kmWarning,
               odometerPhotoUrl: record.odometerPhotoUrl,

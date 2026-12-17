@@ -8,6 +8,10 @@ import {
   type ServiceCenter,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import {
+  parseCategoryGroups,
+  type MaintenanceCategoryGroup,
+} from "@/lib/maintenance-categories";
 import type { StudioBodyType } from "@/lib/vehicle-catalog";
 
 export const WORK_ORDER_TTL_HOURS = 4;
@@ -17,6 +21,7 @@ export interface ZeroKnowledgeMaintenanceItem {
   title: string;
   description: string | null;
   partsSummary: string | null;
+  categoryGroups: MaintenanceCategoryGroup[];
   kmAtService: number;
   kmWarning: boolean;
   source: "SERVICE_VERIFIED" | "OWNER_DECLARATION";
@@ -131,6 +136,7 @@ export async function buildZeroKnowledgeSessionView(
               title: true,
               description: true,
               partsSummary: true,
+              categoryItemsJson: true,
               kmAtService: true,
               kmWarning: true,
               source: true,
@@ -204,6 +210,7 @@ export async function buildZeroKnowledgeSessionView(
       title: r.title,
       description: r.description,
       partsSummary: r.partsSummary,
+      categoryGroups: parseCategoryGroups(r.categoryItemsJson),
       kmAtService: r.kmAtService,
       kmWarning: r.kmWarning,
       source: r.source,

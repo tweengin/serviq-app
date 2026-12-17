@@ -209,6 +209,7 @@ model MaintenanceRecord {
   invoicePhotoUrl    String?
   kmWarning          Boolean              @default(false)
   partsSummary       String?
+  categoryItemsJson  Json?
   approvalTokenHash  String?              @unique
   approvalExpiresAt  DateTime?
   nextServiceKm      Int?
@@ -434,4 +435,17 @@ model ServiceMessage {
 
   @@index([serviceCenterId, createdAt])
   @@index([senderUserId, createdAt])
+}
+
+model EvidenceFile {
+  id           String   @id @default(cuid())
+  kind         String
+  filename     String   @unique
+  mimeType     String
+  sizeBytes    Int
+  data         Bytes
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([kind, filename])
 }

@@ -2,7 +2,14 @@ import os from "node:os";
 import type { NextConfig } from "next";
 
 function getLocalDevOrigins(): string[] {
-  const origins = new Set<string>(["192.168.1.108", "*.local"]);
+  const origins = new Set<string>([
+    "192.168.1.108",
+    "*.local",
+    "*.run.pinggy-free.link",
+    "*.free.pinggy.net",
+    "*.lhr.life",
+    "*.loca.lt",
+  ]);
   const nets = os.networkInterfaces();
   for (const entries of Object.values(nets)) {
     if (!entries) continue;

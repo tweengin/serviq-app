@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
+import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCategoryBadges";
+import type { MaintenanceCategoryGroup } from "@/lib/maintenance-categories";
 
 interface ApprovalDetails {
   serviceName: string;
@@ -22,6 +24,7 @@ interface ApprovalDetails {
   title: string;
   description: string | null;
   partsSummary: string | null;
+  categoryGroups: MaintenanceCategoryGroup[];
   kmAtService: number;
   kmWarning: boolean;
   odometerPhotoUrl: string;
@@ -185,6 +188,14 @@ export function CustomerApprovalClient({
                 : ""}
             </p>
           </div>
+          {initial.categoryGroups.length > 0 && (
+            <div className="sm:col-span-2">
+              <p className="text-[11px] font-bold uppercase text-slate-muted">
+                Kategori Bazlı Yapılan İşlemler
+              </p>
+              <MaintenanceCategoryBadges groups={initial.categoryGroups} />
+            </div>
+          )}
           {initial.partsSummary && (
             <div className="sm:col-span-2">
               <p className="text-[11px] font-bold uppercase text-slate-muted">

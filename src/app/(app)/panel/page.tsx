@@ -26,6 +26,8 @@ import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard"
 import { ServiceActivityChart } from "@/components/vehicle/ServiceActivityChart";
 import { OwnerInboxCard } from "@/components/owner/OwnerInboxCard";
 import { CountUp } from "@/components/bits/CountUp";
+import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCategoryBadges";
+import { parseCategoryGroups } from "@/lib/maintenance-categories";
 
 export const dynamic = "force-dynamic";
 
@@ -409,6 +411,10 @@ export default async function PanelPage() {
                     {rec.kmAtService.toLocaleString("tr-TR")} km •{" "}
                     {rec.performedAt.toLocaleDateString("tr-TR")}
                   </p>
+                  <MaintenanceCategoryBadges
+                    groups={parseCategoryGroups(rec.categoryItemsJson)}
+                    compact
+                  />
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
                   <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />

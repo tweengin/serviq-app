@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@prisma/client": "^6.16.2",
+    "@zxing/library": "^0.21.3",
     "lucide-react": "^0.544.0",
     "motion": "^15.0.3",
     "next": "^16.0.0",

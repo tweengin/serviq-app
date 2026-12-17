@@ -1,16 +1,37 @@
 "use client";
 
-/**
- * Compresses an image file in the browser using Canvas and outputs WebP
- * (falling back to JPEG if the browser doesn't support WebP encoding).
- */
-export async function compressImageToWebp(
-  file: File,
-  maxDimension = 1280,
-  quality = 0.78
-): Promise<File> {
-  const objectUrl = URL.createObjectURL(file);
+const DIRECT_PASSTHROUGH_MIME = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
 
+const MAX_PASSTHROUGH_BYTES = 4.5 * 1024 * 1024;
+
+async function decodeImageSource(
+  file: File
+): Promise<{
+  width: number;
+  height: number;
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        width: bitmap.width || 1,
+        height: bitmap.height || 1,
+        draw: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fallback to HTMLImageElement below (e.g. certain iOS HEIC/orientation edge cases)
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
@@ -19,46 +40,80 @@ export async function compressImageToWebp(
       image.src = objectUrl;
     });
 
-    const scale = Math.min(
-      1,
-      maxDimension / Math.max(img.width || 1, img.height || 1)
-    );
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return file;
-    }
-
-    ctx.drawImage(img, 0, 0, width, height);
-
-    let blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", quality)
-    );
-    let outExt = "webp";
-    let outMime = "image/webp";
-
-    if (!blob || blob.type !== "image/webp") {
-      blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", quality)
-      );
-      outExt = "jpg";
-      outMime = "image/jpeg";
-    }
-
-    if (!blob) {
-      return file;
-    }
-
-    const baseName = file.name.replace(/\.[^.]+$/, "") || "kanit";
-    return new File([blob], `${baseName}.${outExt}`, { type: outMime });
-  } finally {
+    return {
+      width: img.width || 1,
+      height: img.height || 1,
+      draw: (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h),
+      cleanup: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (err) {
     URL.revokeObjectURL(objectUrl);
+    throw err;
+  }
+}
+
+/**
+ * Compresses an image file in the browser using Canvas and outputs WebP
+ * (falling back to JPEG if the browser doesn't support WebP encoding,
+ * or returning the original JPEG/PNG/WebP if decoding fails and size <= 4.5MB).
+ */
+export async function compressImageToWebp(
+  file: File,
+  maxDimension = 1280,
+  quality = 0.76
+): Promise<File> {
+  try {
+    const source = await decodeImageSource(file);
+    try {
+      const scale = Math.min(
+        1,
+        maxDimension / Math.max(source.width, source.height)
+      );
+      const width = Math.max(1, Math.round(source.width * scale));
+      const height = Math.max(1, Math.round(source.height * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        return file;
+      }
+
+      source.draw(ctx, width, height);
+
+      let blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/webp", quality)
+      );
+      let outExt = "webp";
+      let outMime = "image/webp";
+
+      if (!blob || blob.type !== "image/webp") {
+        blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", quality)
+        );
+        outExt = "jpg";
+        outMime = "image/jpeg";
+      }
+
+      if (!blob) {
+        return file;
+      }
+
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "kanit";
+      return new File([blob], `${baseName}.${outExt}`, { type: outMime });
+    } finally {
+      source.cleanup();
+    }
+  } catch (err) {
+    const mime = (file.type || "").toLowerCase();
+    if (DIRECT_PASSTHROUGH_MIME.has(mime) && file.size <= MAX_PASSTHROUGH_BYTES) {
+      return file;
+    }
+    throw err instanceof Error
+      ? err
+      : new Error("Görsel tarayıcıda işlenemedi.");
   }
 }
 
@@ -76,10 +131,16 @@ export async function compressAndUploadEvidence(
     body: formData,
   });
 
-  const data = await res.json();
-  if (!res.ok) {
+  let data: { error?: string; url?: string } = {};
+  try {
+    data = (await res.json()) as { error?: string; url?: string };
+  } catch {
+    throw new Error("Fotoğraf yüklenirken sunucu yanıtı okunamadı.");
+  }
+
+  if (!res.ok || !data.url) {
     throw new Error(data.error ?? "Fotoğraf yüklenemedi.");
   }
 
-  return data.url as string;
+  return data.url;
 }

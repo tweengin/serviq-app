@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME: Record<string, string> = {
-  "image/webp": "webp",
-  "image/jpeg": "jpg",
-  "image/png": "png",
+const ALLOWED_MIME: Record<string, { ext: string; canonicalMime: string }> = {
+  "image/webp": { ext: "webp", canonicalMime: "image/webp" },
+  "image/jpeg": { ext: "jpg", canonicalMime: "image/jpeg" },
+  "image/jpg": { ext: "jpg", canonicalMime: "image/jpeg" },
+  "image/png": { ext: "png", canonicalMime: "image/png" },
 };
 
 export async function POST(request: Request) {
@@ -36,8 +36,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const ext = ALLOWED_MIME[file.type];
-    if (!ext) {
+    const mimeKey = (file.type || "").toLowerCase();
+    const allowed = ALLOWED_MIME[mimeKey];
+    if (!allowed) {
       return NextResponse.json(
         { error: "Yalnızca WebP, JPEG veya PNG görseller yüklenebilir." },
         { status: 400 }
@@ -52,11 +53,18 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const filename = `${randomUUID()}.${ext}`;
-    const targetDir = path.join(process.cwd(), "storage", "uploads", kind);
+    const filename = `${randomUUID()}.${allowed.ext}`;
 
-    await mkdir(targetDir, { recursive: true });
-    await writeFile(path.join(targetDir, filename), buffer);
+    await prisma.evidenceFile.create({
+      data: {
+        kind,
+        filename,
+        mimeType: allowed.canonicalMime,
+        sizeBytes: buffer.length,
+        data: buffer,
+        uploadedById: user.id,
+      },
+    });
 
     return NextResponse.json({
       ok: true,

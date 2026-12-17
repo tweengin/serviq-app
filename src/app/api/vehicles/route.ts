@@ -15,6 +15,7 @@ import {
   prepareVehicleIdentifiers,
 } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
+import { parseCategoryGroups } from "@/lib/maintenance-categories";
 import { inferBodyType } from "@/lib/vehicle-catalog";
 import { TR_PLATE_REGEX, VIN_ISO_REGEX } from "@/lib/vehicle-validation";
 
@@ -111,6 +112,7 @@ export async function GET() {
         id: r.id,
         title: r.title,
         description: r.description,
+        categoryGroups: parseCategoryGroups(r.categoryItemsJson),
         kmAtService: r.kmAtService,
         source: r.source,
         performedAt: r.performedAt,

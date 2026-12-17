@@ -41,6 +41,7 @@ import {
   type FuelTypeCode,
 } from "@/lib/vehicle-validation";
 import type { ZeroKnowledgeSessionView } from "@/lib/work-order-access";
+import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCategoryBadges";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
 import { CameraOcrScanner } from "@/components/service/CameraOcrScanner";
 import {
@@ -872,6 +873,7 @@ export function ServiceWorkOrderTerminal({
                               Parça: {rec.partsSummary}
                             </p>
                           )}
+                          <MaintenanceCategoryBadges groups={rec.categoryGroups} />
                         </div>
                         <span
                           className={`rounded-full px-3 py-1 text-xs font-bold ${

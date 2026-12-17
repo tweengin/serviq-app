@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,14 +8,21 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Plus,
   Wrench,
+  X,
 } from "lucide-react";
 import { compressAndUploadEvidence } from "@/lib/image-compress";
 import {
   formatTrMobileInput,
   isValidTrMobilePhone,
 } from "@/lib/format-validation";
+import {
+  buildMultiCategoryTitle,
+  type MaintenanceCategoryGroup,
+} from "@/lib/maintenance-categories";
 import { Stepper, type StepperStep } from "@/components/bits/Stepper";
+import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCategoryBadges";
 
 export interface SubCategoryOption {
   id: string;
@@ -59,14 +66,6 @@ const MAINTENANCE_STEPS: StepperStep[] = [
   { id: "confirm", title: "Onay & Kaydet", shortLabel: "Kaydet" },
 ];
 
-function buildDerivedTitle(
-  parentName: string,
-  selectedNames: string[]
-): string {
-  if (selectedNames.length === 0) return parentName;
-  return `${parentName} — ${selectedNames.join(", ")}`;
-}
-
 export function QuickMaintenanceForm({
   sessionId,
   currentVehicleKm,
@@ -76,20 +75,18 @@ export function QuickMaintenanceForm({
   const firstParent = categories[0] ?? null;
 
   const [step, setStep] = useState(0);
-  const [selectedParentId, setSelectedParentId] = useState<string>(
-    firstParent?.id ?? ""
-  );
-  const [selectedSubIds, setSelectedSubIds] = useState<string[]>([]);
-  const [title, setTitle] = useState(firstParent?.name ?? "Periyodik Bakım");
+  const [activeTabId, setActiveTabId] = useState<string>(firstParent?.id ?? "");
+  const [selectedSubsByParent, setSelectedSubsByParent] = useState<
+    Record<string, string[]>
+  >({});
+  const [generalCategoryIds, setGeneralCategoryIds] = useState<string[]>([]);
+  const [titleOverride, setTitleOverride] = useState<string | null>(null);
+  const [nextKmOverride, setNextKmOverride] = useState<string | null>(null);
+
   const [partsSummary, setPartsSummary] = useState("");
   const [faultResolution, setFaultResolution] = useState("");
   const [description, setDescription] = useState("");
   const [kmAtService, setKmAtService] = useState(String(currentVehicleKm));
-  const [nextServiceKm, setNextServiceKm] = useState(
-    firstParent?.defaultIntervalKm
-      ? String(currentVehicleKm + firstParent.defaultIntervalKm)
-      : ""
-  );
   const [nextServiceDate, setNextServiceDate] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
 
@@ -102,39 +99,110 @@ export function QuickMaintenanceForm({
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedParent =
-    categories.find((c) => c.id === selectedParentId) ?? firstParent;
-  const subOptions = selectedParent?.children ?? [];
-  const selectedSubOptions = subOptions.filter((s) =>
-    selectedSubIds.includes(s.id)
-  );
-  const requiresFaultResolution = Boolean(selectedParent?.allowFreeText);
+  const activeCategory =
+    categories.find((c) => c.id === activeTabId) ?? firstParent;
+  const subOptions = activeCategory?.children ?? [];
+  const activeSubIds = activeCategory
+    ? selectedSubsByParent[activeCategory.id] ?? []
+    : [];
+  const activeIsGeneral = activeCategory
+    ? generalCategoryIds.includes(activeCategory.id)
+    : false;
 
-  function selectParentCategory(cat: CategoryOption) {
-    setSelectedParentId(cat.id);
-    setSelectedSubIds([]);
-    setTitle(cat.name);
-    setError(null);
-    const parsedKm = Number(kmAtService) || currentVehicleKm;
-    if (cat.defaultIntervalKm) {
-      setNextServiceKm(String(parsedKm + cat.defaultIntervalKm));
-    } else {
-      setNextServiceKm("");
+  const selectedGroups: MaintenanceCategoryGroup[] = useMemo(() => {
+    const groups: MaintenanceCategoryGroup[] = [];
+    for (const cat of categories) {
+      const pickedSubIds = selectedSubsByParent[cat.id] ?? [];
+      const pickedItems = cat.children
+        .filter((c) => pickedSubIds.includes(c.id))
+        .map((c) => c.name);
+      const isGeneral = generalCategoryIds.includes(cat.id);
+
+      if (pickedItems.length > 0 || isGeneral) {
+        groups.push({
+          categoryId: cat.id,
+          categorySlug: cat.slug,
+          categoryName: cat.name,
+          items: pickedItems,
+          faultNote:
+            cat.allowFreeText && faultResolution.trim().length > 0
+              ? faultResolution.trim()
+              : null,
+        });
+      }
     }
+    return groups;
+  }, [categories, selectedSubsByParent, generalCategoryIds, faultResolution]);
+
+  const hasFaultSelected = useMemo(() => {
+    return categories.some((cat) => {
+      if (!cat.allowFreeText) return false;
+      const subCount = (selectedSubsByParent[cat.id] ?? []).length;
+      return subCount > 0 || generalCategoryIds.includes(cat.id);
+    });
+  }, [categories, selectedSubsByParent, generalCategoryIds]);
+
+  const autoTitle = useMemo(() => {
+    if (selectedGroups.length > 0) {
+      return buildMultiCategoryTitle(selectedGroups);
+    }
+    return activeCategory?.name ?? "Periyodik Bakım";
+  }, [selectedGroups, activeCategory]);
+
+  const title = titleOverride ?? autoTitle;
+
+  const autoNextServiceKm = useMemo(() => {
+    const parsedKm = Number(kmAtService) || currentVehicleKm;
+    const selectedCatWithInterval = categories.find(
+      (cat) =>
+        cat.defaultIntervalKm !== null &&
+        ((selectedSubsByParent[cat.id] ?? []).length > 0 ||
+          generalCategoryIds.includes(cat.id))
+    );
+    const interval =
+      selectedCatWithInterval?.defaultIntervalKm ??
+      activeCategory?.defaultIntervalKm ??
+      null;
+    return interval ? String(parsedKm + interval) : "";
+  }, [
+    kmAtService,
+    currentVehicleKm,
+    categories,
+    selectedSubsByParent,
+    generalCategoryIds,
+    activeCategory,
+  ]);
+
+  const nextServiceKm = nextKmOverride ?? autoNextServiceKm;
+
+  function toggleSubOption(cat: CategoryOption, sub: SubCategoryOption) {
+    setError(null);
+    setSelectedSubsByParent((prev) => {
+      const current = prev[cat.id] ?? [];
+      const exists = current.includes(sub.id);
+      const nextList = exists
+        ? current.filter((id) => id !== sub.id)
+        : [...current, sub.id];
+      return { ...prev, [cat.id]: nextList };
+    });
   }
 
-  function toggleSubOption(sub: SubCategoryOption) {
-    if (!selectedParent) return;
-    const exists = selectedSubIds.includes(sub.id);
-    const nextIds = exists
-      ? selectedSubIds.filter((id) => id !== sub.id)
-      : [...selectedSubIds, sub.id];
+  function toggleGeneralCategory(catId: string) {
+    setError(null);
+    setGeneralCategoryIds((prev) =>
+      prev.includes(catId)
+        ? prev.filter((id) => id !== catId)
+        : [...prev, catId]
+    );
+  }
 
-    setSelectedSubIds(nextIds);
-    const nextNames = selectedParent.children
-      .filter((c) => nextIds.includes(c.id))
-      .map((c) => c.name);
-    setTitle(buildDerivedTitle(selectedParent.name, nextNames));
+  function removeCategoryGroup(catId: string) {
+    setSelectedSubsByParent((prev) => {
+      const copy = { ...prev };
+      delete copy[catId];
+      return copy;
+    });
+    setGeneralCategoryIds((prev) => prev.filter((id) => id !== catId));
   }
 
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -156,19 +224,23 @@ export function QuickMaintenanceForm({
   }
 
   const isStep0Valid =
-    Boolean(title.trim()) &&
-    (!requiresFaultResolution || faultResolution.trim().length >= 5);
+    title.trim().length >= 2 &&
+    (selectedGroups.length > 0 || titleOverride !== null) &&
+    (!hasFaultSelected || faultResolution.trim().length >= 5);
+
   const isStep1Valid =
     Boolean(odometerPhotoUrl) && !uploading && kmAtService.trim() !== "";
 
   function goToStep(next: number) {
     setError(null);
     if (next > 0 && !isStep0Valid) {
-      setError(
-        requiresFaultResolution
-          ? "Arıza seçildiğinde en az 5 karakterlik Arıza Tespiti ve Çözüm yazılmalıdır."
-          : "İşlem başlığı zorunludur."
-      );
+      if (hasFaultSelected && faultResolution.trim().length < 5) {
+        setError(
+          "Arıza seçildiğinde en az 5 karakterlik Arıza Tespiti ve Çözüm yazılmalıdır."
+        );
+      } else {
+        setError("Lütfen en az bir işlem kategorisi/kalemi seçin.");
+      }
       setStep(0);
       return;
     }
@@ -182,7 +254,7 @@ export function QuickMaintenanceForm({
 
   async function submitRecord(confirmKmWarning: boolean) {
     setError(null);
-    if (requiresFaultResolution && faultResolution.trim().length < 5) {
+    if (hasFaultSelected && faultResolution.trim().length < 5) {
       setStep(0);
       setError("Arıza Tespiti ve Yapılan Çözüm alanı zorunludur.");
       return;
@@ -199,17 +271,14 @@ export function QuickMaintenanceForm({
       return;
     }
 
-    const selectedSubNames = selectedSubOptions.map((s) => s.name);
-    const combinedPartsSummary = [
-      ...selectedSubNames,
-      partsSummary.trim(),
-    ]
+    const allItemNames = selectedGroups.flatMap((g) => g.items);
+    const combinedPartsSummary = [...allItemNames, partsSummary.trim()]
       .filter(Boolean)
       .join(" • ")
       .slice(0, 500);
 
     const combinedDescription = [
-      requiresFaultResolution && faultResolution.trim()
+      hasFaultSelected && faultResolution.trim()
         ? `Arıza Tespit & Çözüm: ${faultResolution.trim()}`
         : "",
       description.trim(),
@@ -218,8 +287,19 @@ export function QuickMaintenanceForm({
       .join("\n")
       .slice(0, 1000);
 
+    const firstSelectedCat =
+      categories.find(
+        (c) =>
+          (selectedSubsByParent[c.id] ?? []).length > 0 ||
+          generalCategoryIds.includes(c.id)
+      ) ?? activeCategory;
+
+    const firstSelectedSubId = firstSelectedCat
+      ? (selectedSubsByParent[firstSelectedCat.id] ?? [])[0]
+      : undefined;
+
     const primaryCategoryId =
-      selectedSubOptions[0]?.id ?? selectedParent?.id ?? null;
+      firstSelectedSubId ?? firstSelectedCat?.id ?? null;
 
     setSubmitting(true);
     try {
@@ -229,6 +309,7 @@ export function QuickMaintenanceForm({
         body: JSON.stringify({
           workOrderSessionId: sessionId,
           categoryId: primaryCategoryId,
+          categoryGroups: selectedGroups,
           title: title.trim().slice(0, 300),
           partsSummary: combinedPartsSummary || null,
           description: combinedDescription || null,
@@ -269,6 +350,12 @@ export function QuickMaintenanceForm({
     }
   }
 
+  const totalSelectedCount =
+    Object.values(selectedSubsByParent).reduce(
+      (sum, arr) => sum + arr.length,
+      0
+    ) + generalCategoryIds.length;
+
   return (
     <div className="space-y-4 rounded-2xl border border-electric/25 bg-cloud p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -279,7 +366,7 @@ export function QuickMaintenanceForm({
           </h3>
         </div>
         <span className="text-[11px] font-bold text-slate-muted">
-          Kaydedince oturum otomatik kapanır
+          Birden fazla kategoriden işlem seçilebilir
         </span>
       </div>
 
@@ -297,74 +384,167 @@ export function QuickMaintenanceForm({
       >
         {step === 0 && (
           <div className="space-y-4">
-            {/* Level 1: 4 Main Category Tabs */}
+            {/* Level 1: Multi-Category Tabs (persists selections across tabs) */}
             <div>
-              <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-muted">
-                1. Ana İşlem Kategorisi
-              </p>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-muted">
+                  1. Ana İşlem Kategorileri (Çoklu Kategori Seçilebilir)
+                </p>
+                {totalSelectedCount > 0 && (
+                  <span className="rounded-full bg-digital-green/15 px-2.5 py-0.5 text-[11px] font-extrabold text-navy">
+                    Toplam {totalSelectedCount} kalem
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {categories.map((cat) => {
-                  const active = selectedParent?.id === cat.id;
+                  const active = activeCategory?.id === cat.id;
                   const isFault = cat.allowFreeText;
+                  const countInCat =
+                    (selectedSubsByParent[cat.id] ?? []).length +
+                    (generalCategoryIds.includes(cat.id) ? 1 : 0);
+
                   return (
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => selectParentCategory(cat)}
-                      className={`min-h-12 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
+                      onClick={() => {
+                        setActiveTabId(cat.id);
+                        setError(null);
+                      }}
+                      className={`relative inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
                         active
                           ? isFault
                             ? "border-amber-warn bg-amber-warn text-white shadow-xs"
                             : "border-navy bg-navy text-white shadow-xs"
-                          : "border-slate-200 bg-white text-navy hover:border-electric"
+                          : countInCat > 0
+                            ? "border-electric bg-electric/10 text-navy"
+                            : "border-slate-200 bg-white text-navy hover:border-electric"
                       }`}
                     >
-                      {cat.name}
+                      <span>{cat.name}</span>
+                      {countInCat > 0 && (
+                        <span
+                          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold ${
+                            active
+                              ? "bg-white text-navy"
+                              : "bg-electric text-white"
+                          }`}
+                        >
+                          {countInCat}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Level 2: Multi-Select Sub-Options for the Active Main Category */}
-            {subOptions.length > 0 && (
+            {/* Level 2: Multi-Select Sub-Options for the Active Tab */}
+            {activeCategory && (
               <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-muted">
-                    2. Hızlı Seçenekler (Çoklu Seçilebilir)
+                    2. {activeCategory.name} Seçenekleri
                   </p>
-                  {selectedSubIds.length > 0 && (
-                    <span className="rounded-full bg-electric/10 px-2.5 py-0.5 text-[11px] font-extrabold text-electric">
-                      {selectedSubIds.length} seçildi
-                    </span>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => toggleGeneralCategory(activeCategory.id)}
+                    className={`inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                      activeIsGeneral
+                        ? "border-digital-green bg-digital-green text-white"
+                        : "border-slate-200 bg-cloud text-navy hover:border-electric"
+                    }`}
+                  >
+                    {activeIsGeneral ? (
+                      <>
+                        <Check className="h-3 w-3" />
+                        Genel {activeCategory.name} Eklendi
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3 w-3" />
+                        Genel Olarak Ekle
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {subOptions.map((sub) => {
-                    const checked = selectedSubIds.includes(sub.id);
-                    return (
+                {subOptions.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {subOptions.map((sub) => {
+                      const checked = activeSubIds.includes(sub.id);
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => toggleSubOption(activeCategory, sub)}
+                          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                            checked
+                              ? "border-electric bg-electric text-white shadow-xs"
+                              : "border-slate-200 bg-cloud text-navy hover:border-electric"
+                          }`}
+                        >
+                          {checked && <Check className="h-3.5 w-3.5 shrink-0" />}
+                          <span>{sub.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs font-medium text-slate-muted">
+                    Alt seçenek bulunmuyor; yukarıdaki &ldquo;Genel Olarak
+                    Ekle&rdquo; ile ekleyebilirsiniz.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Selected Multi-Category Basket */}
+            {selectedGroups.length > 0 && (
+              <div className="space-y-2 rounded-2xl border border-electric/30 bg-white p-3.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-electric">
+                    Seçilen İşlemler (Kategorili Özet)
+                  </p>
+                  <span className="text-[11px] font-bold text-slate-muted">
+                    {selectedGroups.length} kategori
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {selectedGroups.map((group) => (
+                    <div
+                      key={group.categoryId}
+                      className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-100 bg-cloud px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-extrabold text-navy">
+                          {group.categoryName}
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-muted">
+                          {group.items.length > 0
+                            ? group.items.join(" • ")
+                            : "Genel işlem"}
+                        </p>
+                      </div>
                       <button
-                        key={sub.id}
                         type="button"
-                        onClick={() => toggleSubOption(sub)}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                          checked
-                            ? "border-electric bg-electric text-white shadow-xs"
-                            : "border-slate-200 bg-cloud text-navy hover:border-electric"
-                        }`}
+                        onClick={() => removeCategoryGroup(group.categoryId)}
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-muted hover:bg-white hover:text-[#EF4444]"
+                        aria-label={`${group.categoryName} grubunu kaldır`}
                       >
-                        {checked && <Check className="h-3.5 w-3.5 shrink-0" />}
-                        <span>{sub.name}</span>
+                        <X className="h-4 w-4" />
                       </button>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* Arıza Required Diagnostic & Resolution Field */}
-            {requiresFaultResolution && (
+            {/* Arıza Required Diagnostic & Resolution Field (whenever Arıza is in the basket) */}
+            {hasFaultSelected && (
               <div className="rounded-2xl border-2 border-amber-warn/70 bg-amber-warn/10 p-3.5">
                 <label className="flex items-center gap-1.5 text-xs font-extrabold text-navy">
                   <AlertTriangle className="h-4 w-4 text-amber-warn" />
@@ -382,14 +562,25 @@ export function QuickMaintenanceForm({
 
             <div className="grid gap-3">
               <div>
-                <label className="block text-xs font-bold text-navy">
-                  İşlem Başlığı
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-navy">
+                    İşlem Başlığı
+                  </label>
+                  {titleOverride !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setTitleOverride(null)}
+                      className="text-[11px] font-bold text-electric underline"
+                    >
+                      Otomatik Oluştur
+                    </button>
+                  )}
+                </div>
                 <textarea
                   rows={2}
                   required
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => setTitleOverride(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
                 />
               </div>
@@ -459,8 +650,8 @@ export function QuickMaintenanceForm({
                   </p>
                   <p className="text-[11px] font-medium text-slate-muted">
                     {odometerPhotoUrl
-                      ? "WebP olarak sıkıştırılıp yüklendi ✓"
-                      : "Tarayıcıda otomatik WebP sıkıştırması yapılır."}
+                      ? "WebP/JPEG olarak sıkıştırılıp güvenle kaydedildi ✓"
+                      : "Tarayıcıda otomatik sıkıştırma yapılır."}
                   </p>
                 </div>
               </div>
@@ -509,7 +700,7 @@ export function QuickMaintenanceForm({
 
         {step === 2 && (
           <div className="space-y-4">
-            {/* Compact Verification Summary */}
+            {/* Categorized Verification Summary */}
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold text-navy">{title}</span>
@@ -518,26 +709,9 @@ export function QuickMaintenanceForm({
                 </span>
               </div>
 
-              {selectedSubOptions.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedSubOptions.map((sub) => (
-                    <span
-                      key={sub.id}
-                      className="rounded-lg bg-electric/10 px-2 py-0.5 text-[11px] font-bold text-electric"
-                    >
-                      {sub.name}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <MaintenanceCategoryBadges groups={selectedGroups} />
 
-              {requiresFaultResolution && faultResolution.trim() && (
-                <p className="rounded-xl bg-amber-warn/10 px-3 py-2 text-[11px] font-semibold text-navy">
-                  <strong>Arıza Çözümü:</strong> {faultResolution.trim()}
-                </p>
-              )}
-
-              <p className="font-semibold text-slate-muted">
+              <p className="pt-1 font-semibold text-slate-muted">
                 İşlem KM:{" "}
                 <strong className="text-navy">
                   {Number(kmAtService || 0).toLocaleString("tr-TR")} km
@@ -586,7 +760,7 @@ export function QuickMaintenanceForm({
                   type="number"
                   min={0}
                   value={nextServiceKm}
-                  onChange={(e) => setNextServiceKm(e.target.value)}
+                  onChange={(e) => setNextKmOverride(e.target.value)}
                   className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
                 />
               </div>

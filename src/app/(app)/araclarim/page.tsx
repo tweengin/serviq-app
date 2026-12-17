@@ -13,6 +13,8 @@ import { ConsentToggleCard } from "@/components/vehicle/ConsentToggleCard";
 import { OwnerDeclarationForm } from "@/components/vehicle/OwnerDeclarationForm";
 import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
+import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCategoryBadges";
+import { parseCategoryGroups } from "@/lib/maintenance-categories";
 
 export default async function AraclarimPage() {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
@@ -173,6 +175,9 @@ export default async function AraclarimPage() {
                                 Parça: {rec.partsSummary}
                               </p>
                             )}
+                            <MaintenanceCategoryBadges
+                              groups={parseCategoryGroups(rec.categoryItemsJson)}
+                            />
                           </div>
                           <span className="inline-flex items-center gap-1 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
                             <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />

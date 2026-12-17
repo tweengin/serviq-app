@@ -8,12 +8,22 @@ import {
   isValidTrMobilePhone,
   toWhatsAppTrNumber,
 } from "@/lib/format-validation";
+import { formatCategoryGroupsForWhatsApp } from "@/lib/maintenance-categories";
 import { prisma } from "@/lib/prisma";
 import { isServiceProActive } from "@/lib/work-order-access";
+
+const categoryGroupSchema = z.object({
+  categoryId: z.string().min(1),
+  categorySlug: z.string().min(1),
+  categoryName: z.string().min(1),
+  items: z.array(z.string().trim().min(1)).default([]),
+  faultNote: z.string().trim().max(1000).optional().nullable(),
+});
 
 const serviceMaintenanceSchema = z.object({
   workOrderSessionId: z.string().min(5),
   categoryId: z.string().optional().nullable(),
+  categoryGroups: z.array(categoryGroupSchema).optional().default([]),
   title: z.string().trim().min(2, "İşlem başlığı zorunludur.").max(300),
   description: z.string().trim().max(1000).optional().nullable(),
   partsSummary: z.string().trim().max(500).optional().nullable(),
@@ -170,6 +180,8 @@ export async function POST(request: Request) {
           title: data.title,
           description: data.description || null,
           partsSummary: data.partsSummary || null,
+          categoryItemsJson:
+            data.categoryGroups.length > 0 ? data.categoryGroups : undefined,
           kmAtService: data.kmAtService,
           odometerPhotoUrl: data.odometerPhotoUrl,
           kmWarning: isLowerKm,
@@ -201,18 +213,36 @@ export async function POST(request: Request) {
       });
 
       // Strictly anonymized analytics log (no VIN, no plate, no vehicleId, no owner PII)
-      await tx.serviceAnalyticsLog.create({
-        data: {
-          serviceCenterId: serviceCenter.id,
-          vehicleBrand: session.vehicle.brand,
-          vehicleModel: session.vehicle.model,
-          categorySlug: category?.slug ?? null,
-          operationTitle: data.title,
-          partsSummary: data.partsSummary || null,
-          kmWarning: isLowerKm,
-          performedAt: now,
-        },
-      });
+      if (data.categoryGroups.length > 0) {
+        await tx.serviceAnalyticsLog.createMany({
+          data: data.categoryGroups.map((group) => ({
+            serviceCenterId: serviceCenter.id,
+            vehicleBrand: session.vehicle.brand,
+            vehicleModel: session.vehicle.model,
+            categorySlug: group.categorySlug,
+            operationTitle:
+              group.items.length > 0
+                ? `${group.categoryName} — ${group.items.join(", ")}`.slice(0, 300)
+                : group.categoryName,
+            partsSummary: data.partsSummary || null,
+            kmWarning: isLowerKm,
+            performedAt: now,
+          })),
+        });
+      } else {
+        await tx.serviceAnalyticsLog.create({
+          data: {
+            serviceCenterId: serviceCenter.id,
+            vehicleBrand: session.vehicle.brand,
+            vehicleModel: session.vehicle.model,
+            categorySlug: category?.slug ?? null,
+            operationTitle: data.title,
+            partsSummary: data.partsSummary || null,
+            kmWarning: isLowerKm,
+            performedAt: now,
+          },
+        });
+      }
 
       await tx.serviceAnalytics.upsert({
         where: {
@@ -261,10 +291,16 @@ export async function POST(request: Request) {
       .filter(Boolean)
       .join(" / ");
 
+    const categoryLines =
+      data.categoryGroups.length > 0
+        ? formatCategoryGroupsForWhatsApp(data.categoryGroups)
+        : [];
+
     // Zero-Knowledge WhatsApp template: starts with service name, contains NO raw VIN/plate
     const messageText = [
       `${serviceCenter.name} — Aracınızın (${session.vehicle.brand} ${session.vehicle.model}) bakım işlemi tamamlandı.`,
       `İşlem: ${data.title}`,
+      ...categoryLines,
       data.partsSummary ? `Parçalar: ${data.partsSummary}` : null,
       `Kilometre: ${data.kmAtService.toLocaleString("tr-TR")} km`,
       nextMaintenanceSummary ? `Sonraki Bakım: ${nextMaintenanceSummary}` : null,
