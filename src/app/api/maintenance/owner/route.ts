@@ -8,6 +8,7 @@ const ownerDeclarationSchema = z.object({
   vehicleId: z.string().min(5),
   categoryId: z.string().optional().nullable(),
   title: z.string().trim().min(2, "İşlem başlığı zorunludur.").max(120),
+  serviceCenterId: z.string().trim().max(80).optional().nullable(),
   externalPlaceId: z.string().trim().max(160).optional().nullable(),
   description: z.string().trim().max(500).optional().nullable(),
   partsSummary: z.string().trim().max(250).optional().nullable(),
@@ -93,11 +94,19 @@ export async function POST(request: Request) {
       ? performedAtDate
       : new Date();
 
+    const validServiceCenter = data.serviceCenterId
+      ? await prisma.serviceCenter.findUnique({
+          where: { id: data.serviceCenterId },
+          select: { id: true },
+        })
+      : null;
+
     const created = await prisma.$transaction(async (tx) => {
       const rec = await tx.maintenanceRecord.create({
         data: {
           vehicleId: vehicle.id,
           categoryId: data.categoryId || null,
+          serviceCenterId: validServiceCenter?.id ?? null,
           externalPlaceId: data.externalPlaceId || null,
           source: RecordSource.OWNER_DECLARATION,
           title: data.title,

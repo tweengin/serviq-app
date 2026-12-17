@@ -60,16 +60,26 @@ interface RouteSummary {
   durationLabel: string;
 }
 
+export interface ExternalRouteTarget {
+  id: string;
+  name: string;
+  location: LatLngPoint | null;
+  addressQuery: string;
+  requestKey: number;
+}
+
 const DEFAULT_ISTANBUL_CENTER: LatLngPoint = { lat: 41.0082, lng: 28.9784 };
 
 function NearbyMapInner({
   initialOrigin,
   memberPlaceIds,
   enableInAppRoute,
+  externalRouteTarget,
 }: {
   initialOrigin: LatLngPoint;
   memberPlaceIds: string[];
   enableInAppRoute: boolean;
+  externalRouteTarget?: ExternalRouteTarget | null;
 }) {
   const map = useMap("serviq-nearby-map");
   const placesLib = useMapsLibrary("places");
@@ -84,9 +94,14 @@ function NearbyMapInner({
     useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   const polylinesRef = useRef<google.maps.Polyline[]>([]);
   const autoSearchDoneRef = useRef(false);
+  const lastExternalRouteKeyRef = useRef<number>(0);
 
   const [origin, setOrigin] = useState<LatLngPoint>(initialOrigin);
   const [shops, setShops] = useState<NearbyShopItem[]>([]);
+  const [externalPin, setExternalPin] = useState<{
+    name: string;
+    location: LatLngPoint;
+  } | null>(null);
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
   const [detailsById, setDetailsById] = useState<Record<string, ShopDetailInfo>>(
     {}
@@ -388,6 +403,88 @@ function NearbyMapInner({
     }
   }
 
+  // Trigger in-app route when user clicks "Haritada Rota Çiz" on a PRO card above
+  useEffect(() => {
+    if (
+      !externalRouteTarget ||
+      !enableInAppRoute ||
+      !routesLib ||
+      !map ||
+      externalRouteTarget.requestKey === lastExternalRouteKeyRef.current
+    ) {
+      return;
+    }
+
+    lastExternalRouteKeyRef.current = externalRouteTarget.requestKey;
+    const target = externalRouteTarget;
+
+    void (async () => {
+      setError(null);
+      clearPolylines();
+      try {
+        const destination: LatLngPoint | string =
+          target.location ?? target.addressQuery;
+
+        const { routes } = await routesLib.Route.computeRoutes({
+          origin,
+          destination,
+          travelMode: "DRIVING",
+          fields: ["path", "distanceMeters", "durationMillis", "viewport"],
+        });
+
+        const primaryRoute = routes?.[0];
+        if (!primaryRoute) {
+          setError("Bu servis için uygulama içi rota hesaplanamadı.");
+          return;
+        }
+
+        const polylines = primaryRoute.createPolylines({
+          polylineOptions: {
+            strokeColor: "#2457E6",
+            strokeWeight: 5,
+            strokeOpacity: 0.9,
+          },
+        });
+        for (const poly of polylines) {
+          poly.setMap(map);
+        }
+        polylinesRef.current = polylines;
+
+        const pathPoints = primaryRoute.path;
+        const lastPt =
+          pathPoints && pathPoints.length > 0
+            ? pathPoints[pathPoints.length - 1]
+            : null;
+        const pinLocation =
+          target.location ??
+          (lastPt ? { lat: lastPt.lat, lng: lastPt.lng } : null);
+        if (pinLocation) {
+          setExternalPin({ name: target.name, location: pinLocation });
+        }
+
+        if (primaryRoute.viewport) {
+          map.fitBounds(primaryRoute.viewport, 48);
+        }
+
+        const distKm = ((primaryRoute.distanceMeters ?? 0) / 1000).toFixed(1);
+        const mins = Math.max(
+          1,
+          Math.round((primaryRoute.durationMillis ?? 0) / 60000)
+        );
+        setRouteSummary({
+          shopId: target.id,
+          shopName: target.name,
+          distanceLabel: `${distKm.replace(".", ",")} km`,
+          durationLabel: `~${mins} dk`,
+        });
+      } catch {
+        setError(
+          "Uygulama içi rota çizilemedi. Servis kartındaki Yol Tarifi (Ücretsiz) butonunu kullanabilirsiniz."
+        );
+      }
+    })();
+  }, [externalRouteTarget, enableInAppRoute, routesLib, map, origin, clearPolylines]);
+
   return (
     <div className="space-y-4">
       {/* Location Picker & Manual Search Triggers (NEVER searches on map pan) */}
@@ -494,6 +591,17 @@ function NearbyMapInner({
               glyphColor="#FFFFFF"
             />
           </AdvancedMarker>
+
+          {/* Selected PRO Member Destination Pin (if routed from above) */}
+          {externalPin && (
+            <AdvancedMarker position={externalPin.location} title={externalPin.name}>
+              <Pin
+                background="#101A2B"
+                borderColor="#FFFFFF"
+                glyphColor="#FFFFFF"
+              />
+            </AdvancedMarker>
+          )}
 
           {/* Discovered Repair Shops */}
           {shops.map((shop) => {
@@ -642,15 +750,45 @@ export function NearbyServiceMapPanel({
   apiKey,
   memberPlaceIds,
   enableInAppRoute,
+  externalRouteTarget,
 }: {
   apiKey: string;
   memberPlaceIds: string[];
   enableInAppRoute: boolean;
+  externalRouteTarget?: ExternalRouteTarget | null;
 }) {
   const [mapMounted, setMapMounted] = useState(false);
   const [origin, setOrigin] = useState<LatLngPoint>(DEFAULT_ISTANBUL_CENTER);
   const [locating, setLocating] = useState(false);
   const [geoNotice, setGeoNotice] = useState<string | null>(null);
+  const handledExternalKeyRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (
+      !externalRouteTarget ||
+      !apiKey ||
+      externalRouteTarget.requestKey === handledExternalKeyRef.current
+    ) {
+      return;
+    }
+    handledExternalKeyRef.current = externalRouteTarget.requestKey;
+    if (!mapMounted) {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            setOrigin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+            setMapMounted(true);
+          },
+          () => {
+            setMapMounted(true);
+          },
+          { timeout: 4000 }
+        );
+      } else {
+        setMapMounted(true);
+      }
+    }
+  }, [externalRouteTarget, apiKey, mapMounted]);
 
   function openWithGeolocation() {
     setGeoNotice(null);
@@ -681,7 +819,10 @@ export function NearbyServiceMapPanel({
   }
 
   return (
-    <section className="space-y-4 rounded-3xl border border-electric/25 bg-white p-5 shadow-sm sm:p-6">
+    <section
+      id="yakin-harita"
+      className="space-y-4 rounded-3xl border border-electric/25 bg-white p-5 shadow-sm sm:p-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-[11px] font-extrabold text-navy">
@@ -746,6 +887,7 @@ export function NearbyServiceMapPanel({
             initialOrigin={origin}
             memberPlaceIds={memberPlaceIds}
             enableInAppRoute={enableInAppRoute}
+            externalRouteTarget={externalRouteTarget}
           />
         </APIProvider>
       ) : null}

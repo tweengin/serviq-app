@@ -31,6 +31,9 @@ export interface DirectoryServiceCard {
   district: string;
   address: string | null;
   phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  googlePlaceId: string | null;
   isVerified: boolean;
   isPro: boolean;
   avgRating: number | null;
@@ -131,6 +134,9 @@ export async function getDirectoryListing(params: {
       district: sc.district,
       address: sc.address,
       phone: sc.phone,
+      latitude: sc.latitude,
+      longitude: sc.longitude,
+      googlePlaceId: sc.googlePlaceId,
       isVerified: sc.isVerified,
       isPro,
       avgRating: isPro ? avgRating : null,

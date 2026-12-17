@@ -25,6 +25,8 @@ interface OwnerDeclarationFormProps {
   currentKm: number;
   categories: OwnerCategoryOption[];
   initialExternalPlaceId?: string | null;
+  initialServiceCenterId?: string | null;
+  initialServiceCenterName?: string | null;
 }
 
 export function OwnerDeclarationForm({
@@ -33,11 +35,21 @@ export function OwnerDeclarationForm({
   currentKm,
   categories,
   initialExternalPlaceId = null,
+  initialServiceCenterId = null,
+  initialServiceCenterName = null,
 }: OwnerDeclarationFormProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(Boolean(initialExternalPlaceId));
+  const [open, setOpen] = useState(
+    Boolean(initialExternalPlaceId || initialServiceCenterId)
+  );
   const [externalPlaceId, setExternalPlaceId] = useState<string | null>(
     initialExternalPlaceId
+  );
+  const [serviceCenterId, setServiceCenterId] = useState<string | null>(
+    initialServiceCenterId
+  );
+  const [serviceCenterName, setServiceCenterName] = useState<string | null>(
+    initialServiceCenterName
   );
 
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
@@ -91,6 +103,7 @@ export function OwnerDeclarationForm({
         body: JSON.stringify({
           vehicleId,
           categoryId: categoryId || null,
+          serviceCenterId: serviceCenterId || null,
           externalPlaceId: externalPlaceId || null,
           title,
           partsSummary: partsSummary.trim() || null,
@@ -158,6 +171,25 @@ export function OwnerDeclarationForm({
           <X className="h-5 w-5" />
         </button>
       </div>
+
+      {serviceCenterId && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-electric/35 bg-electric/10 px-3.5 py-2 text-xs font-bold text-navy">
+          <span>
+            Seçili SERVIQ Servisi:{" "}
+            <strong>{serviceCenterName || "Üye Servis"}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setServiceCenterId(null);
+              setServiceCenterName(null);
+            }}
+            className="shrink-0 text-[11px] font-extrabold text-slate-muted hover:text-navy"
+          >
+            Kaldır
+          </button>
+        </div>
+      )}
 
       {externalPlaceId && (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-digital-green/35 bg-digital-green/10 px-3.5 py-2 text-xs font-bold text-navy">

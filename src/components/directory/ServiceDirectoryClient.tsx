@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   LocateFixed,
   MapPin,
@@ -12,6 +14,7 @@ import {
   MessageSquare,
   Navigation,
   Phone,
+  Route as RouteIcon,
   Search,
   Send,
   ShieldCheck,
@@ -23,7 +26,10 @@ import type { DirectoryPayload, DirectoryServiceCard } from "@/lib/directory";
 import type { ExternalPlaceEnterpriseDetails } from "@/lib/google-places";
 import { buildFreeGoogleMapsDirUrl } from "@/lib/geo";
 import { getDistrictsByCity, TR_CITIES } from "@/data/tr-locations";
-import { NearbyServiceMapPanel } from "@/components/directory/NearbyServiceMapPanel";
+import {
+  NearbyServiceMapPanel,
+  type ExternalRouteTarget,
+} from "@/components/directory/NearbyServiceMapPanel";
 
 export function ServiceDirectoryClient({
   initialData,
@@ -59,6 +65,11 @@ export function ServiceDirectoryClient({
   const [msgBody, setMsgBody] = useState("");
   const [msgBusy, setMsgBusy] = useState(false);
   const [msgFeedback, setMsgFeedback] = useState<string | null>(null);
+  const [expandedReviewsById, setExpandedReviewsById] = useState<
+    Record<string, boolean>
+  >({});
+  const [externalRouteTarget, setExternalRouteTarget] =
+    useState<ExternalRouteTarget | null>(null);
 
   async function fetchDirectory(params: {
     city?: string;
@@ -289,64 +300,144 @@ export function ServiceDirectoryClient({
           </div>
         )}
 
-        {/* Reviews & Service Replies */}
-        {sc.reviews.length > 0 && (
-          <div className="space-y-2 border-t border-slate-100 pt-3">
-            <p className="text-xs font-extrabold text-navy">
-              Müşteri Yorumları ({sc.reviewCount})
-            </p>
-            {sc.reviews.slice(0, 3).map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-2xl border border-slate-100 bg-cloud p-3 text-xs"
+        {/* Collapsible Reviews & Service Replies */}
+        {sc.reviews.length > 0 && (() => {
+          const isOpen = Boolean(expandedReviewsById[sc.id]);
+          return (
+            <div className="border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedReviewsById((prev) => ({
+                    ...prev,
+                    [sc.id]: !isOpen,
+                  }))
+                }
+                className="flex min-h-10 w-full items-center justify-between rounded-xl border border-slate-200 bg-cloud px-3.5 text-xs font-extrabold text-navy transition hover:border-electric"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-navy">{rev.authorLabel}</span>
-                  <span className="inline-flex items-center gap-1 font-bold text-amber-warn">
-                    <Star className="h-3 w-3 fill-amber-warn" />
-                    {rev.rating}/5
-                  </span>
-                </div>
-                <p className="mt-1 text-slate-700">{rev.comment}</p>
-                {rev.serviceReply && (
-                  <div className="mt-2 rounded-xl border-l-2 border-electric bg-white px-3 py-2">
-                    <p className="text-[11px] font-bold text-electric">
-                      Servis Yanıtı
-                    </p>
-                    <p className="text-slate-700">{rev.serviceReply}</p>
-                  </div>
+                <span>Müşteri Yorumları ({sc.reviewCount})</span>
+                {isOpen ? (
+                  <ChevronUp className="h-4 w-4 text-slate-muted" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-muted" />
                 )}
-              </div>
-            ))}
-          </div>
-        )}
+              </button>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              setReviewOpenId(reviewOpenId === sc.id ? null : sc.id);
-              setMessageOpenId(null);
-            }}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric"
-          >
-            <MessageSquare className="h-4 w-4 text-electric" />
-            {reviewOpenId === sc.id ? "Vazgeç" : "Yorum Yaz"}
-          </button>
+              {isOpen && (
+                <div className="mt-2.5 space-y-2">
+                  {sc.reviews.slice(0, 5).map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="rounded-2xl border border-slate-100 bg-cloud p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-navy">
+                          {rev.authorLabel}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-bold text-amber-warn">
+                          <Star className="h-3 w-3 fill-amber-warn" />
+                          {rev.rating}/5
+                        </span>
+                      </div>
+                      <p className="mt-1 text-slate-700">{rev.comment}</p>
+                      {rev.serviceReply && (
+                        <div className="mt-2 rounded-xl border-l-2 border-electric bg-white px-3 py-2">
+                          <p className="text-[11px] font-bold text-electric">
+                            Servis Yanıtı
+                          </p>
+                          <p className="text-slate-700">{rev.serviceReply}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
-          <button
-            type="button"
-            onClick={() => {
-              setMessageOpenId(messageOpenId === sc.id ? null : sc.id);
-              setReviewOpenId(null);
-              setMsgFeedback(null);
-            }}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-4 text-xs font-bold text-white transition hover:bg-electric-dark"
-          >
-            <Send className="h-4 w-4" />
-            {messageOpenId === sc.id ? "Vazgeç" : "Servise Mesaj Gönder"}
-          </button>
-        </div>
+        {(() => {
+          const proDirUrl = buildFreeGoogleMapsDirUrl({
+            destLat: sc.latitude,
+            destLng: sc.longitude,
+            placeId: sc.googlePlaceId,
+            queryFallback: `${sc.name} ${sc.address ?? ""} ${sc.district} ${sc.city}`.trim(),
+          });
+
+          return (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewOpenId(reviewOpenId === sc.id ? null : sc.id);
+                  setMessageOpenId(null);
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-navy transition hover:border-electric"
+              >
+                <MessageSquare className="h-4 w-4 text-electric" />
+                {reviewOpenId === sc.id ? "Vazgeç" : "Yorum Yaz"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMessageOpenId(messageOpenId === sc.id ? null : sc.id);
+                  setReviewOpenId(null);
+                  setMsgFeedback(null);
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-xs font-bold text-white transition hover:bg-navy-light"
+              >
+                <Send className="h-4 w-4" />
+                {messageOpenId === sc.id ? "Vazgeç" : "Servise Mesaj Gönder"}
+              </button>
+
+              {enableInAppRoute && mapsApiKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextLoc =
+                      sc.latitude !== null && sc.longitude !== null
+                        ? { lat: sc.latitude, lng: sc.longitude }
+                        : null;
+                    setExternalRouteTarget({
+                      id: sc.id,
+                      name: sc.name,
+                      location: nextLoc,
+                      addressQuery: `${sc.name} ${sc.address ?? ""} ${sc.district} ${sc.city}`.trim(),
+                      requestKey: Date.now(),
+                    });
+                    document
+                      .getElementById("yakin-harita")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-electric px-3.5 text-xs font-extrabold text-white transition hover:bg-electric-dark"
+                >
+                  <RouteIcon className="h-4 w-4" />
+                  Haritada Rota Çiz
+                </button>
+              )}
+
+              <a
+                href={proDirUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-digital-green/40 bg-digital-green/10 px-3.5 text-xs font-extrabold text-navy transition hover:bg-digital-green/20"
+              >
+                <Navigation className="h-4 w-4 text-digital-green" />
+                Yol Tarifi (Ücretsiz)
+                <ExternalLink className="h-3 w-3" />
+              </a>
+
+              <Link
+                href={`/araclarim?serviceId=${encodeURIComponent(sc.id)}&serviceName=${encodeURIComponent(sc.name)}`}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-navy transition hover:border-electric"
+              >
+                <Wrench className="h-4 w-4 text-electric" />
+                Aracıma Bağla
+              </Link>
+            </div>
+          );
+        })()}
 
         {messageOpenId === sc.id && (
           <div className="space-y-3 rounded-2xl border border-electric/30 bg-cloud p-4">
@@ -511,14 +602,7 @@ export function ServiceDirectoryClient({
         </div>
       </form>
 
-      {/* Quota-Optimized Interactive Map, Places (New) & In-App Routes Module */}
-      <NearbyServiceMapPanel
-        apiKey={mapsApiKey}
-        memberPlaceIds={data.memberPlaceIds}
-        enableInAppRoute={enableInAppRoute}
-      />
-
-      {/* Tier 1: PRO Member Services */}
+      {/* Tier 1: PRO Member Services (Top Priority) */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-navy">
@@ -577,6 +661,14 @@ export function ServiceDirectoryClient({
           </div>
         )}
       </section>
+
+      {/* Tier 3: Quota-Optimized Interactive Map & Nearby Search */}
+      <NearbyServiceMapPanel
+        apiKey={mapsApiKey}
+        memberPlaceIds={data.memberPlaceIds}
+        enableInAppRoute={enableInAppRoute}
+        externalRouteTarget={externalRouteTarget}
+      />
 
       {/* External Regional Services (Quota-Controlled Google Places Adapter) */}
       <section className="space-y-3">

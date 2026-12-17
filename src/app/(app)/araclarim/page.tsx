@@ -19,11 +19,17 @@ import { parseCategoryGroups } from "@/lib/maintenance-categories";
 export default async function AraclarimPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ placeId?: string }>;
+  searchParams?: Promise<{
+    placeId?: string;
+    serviceId?: string;
+    serviceName?: string;
+  }>;
 }) {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
   const resolvedParams = searchParams ? await searchParams : {};
   const externalPlaceIdParam = resolvedParams.placeId?.trim() || null;
+  const serviceIdParam = resolvedParams.serviceId?.trim() || null;
+  const serviceNameParam = resolvedParams.serviceName?.trim() || null;
 
   const [vehicles, categories] = await Promise.all([
     prisma.vehicle.findMany({
@@ -142,6 +148,8 @@ export default async function AraclarimPage({
                   currentKm={v.currentKm}
                   categories={categories}
                   initialExternalPlaceId={idx === 0 ? externalPlaceIdParam : null}
+                  initialServiceCenterId={idx === 0 ? serviceIdParam : null}
+                  initialServiceCenterName={idx === 0 ? serviceNameParam : null}
                 />
 
                 <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
