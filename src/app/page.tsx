@@ -21,9 +21,11 @@ import {
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { ProcessStoryAnimation } from "@/components/home/ProcessStoryAnimation";
+import { HeroShowcaseSlider } from "@/components/landing/HeroShowcaseSlider";
 import { WhatsAppAdvisorFab } from "@/components/home/WhatsAppAdvisorFab";
+import { AnnouncementBannerModal } from "@/components/layout/AnnouncementBannerModal";
+import { getActiveAnnouncementForAudience } from "@/lib/announcements";
 import { buildAdvisorWhatsAppUrl } from "@/lib/whatsapp-advisor";
-import { CountUp } from "@/components/bits/CountUp";
 import { RotatingText } from "@/components/bits/RotatingText";
 import { ShinyText } from "@/components/bits/ShinyText";
 import { SpotlightCard } from "@/components/bits/SpotlightCard";
@@ -87,7 +89,10 @@ function SocialLinks({ tone = "dark" }: { tone?: "dark" | "light" }) {
   );
 }
 
-export default function LandingPage() {
+export const dynamic = "force-dynamic";
+
+export default async function LandingPage() {
+  const activeAnnouncement = await getActiveAnnouncementForAudience("LANDING");
   return (
     <div className="bg-serviq-canvas min-h-screen text-navy flex flex-col">
       {/* Authoritative Deep Navy Top Bar */}
@@ -183,85 +188,9 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Right Seamless Studio Showcase Card (NO visible rectangle edge) */}
+          {/* Right 3-Slide Interactive Showcase Slider */}
           <div className="lg:col-span-6">
-            <div className="serviq-card overflow-hidden rounded-[2rem] border border-slate-200/90 bg-white">
-              <div className="relative bg-gradient-to-b from-[#E4EEFC] via-[#EEF4FC] to-white px-6 pt-5 pb-3">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-3 left-1/2 h-5 w-60 -translate-x-1/2 rounded-full bg-navy/10 blur-md"
-                />
-                <div className="relative flex items-center justify-between">
-                  <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-muted shadow-xs">
-                    2022 • Hatchback
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green px-3 py-1 text-xs font-extrabold text-white shadow-xs">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Doğrulandı
-                  </span>
-                </div>
-
-                <div className="relative mx-auto mt-1 flex h-48 max-w-sm items-center justify-center sm:h-52">
-                  <img
-                    src="/vehicles/hatchback.png"
-                    alt="SERVIQ Stüdyo Araç Görünümü"
-                    className="h-full w-full object-contain [mask-image:radial-gradient(ellipse_78%_76%_at_50%_52%,black_58%,transparent_96%)]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-4 px-6 pb-6 pt-2">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xl font-extrabold text-navy">
-                      Volkswagen Golf
-                    </p>
-                    <p className="text-sm font-semibold text-slate-muted">
-                      34 *** 26 • <CountUp to={54200} suffix=" km" />
-                    </p>
-                  </div>
-                  <span className="rounded-xl bg-electric/10 px-3 py-1.5 text-xs font-extrabold text-electric">
-                    %100 Kanıtlı
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between rounded-2xl border border-amber-warn/35 bg-amber-warn/10 px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <CalendarClock className="h-5 w-5 text-amber-warn" />
-                    <div>
-                      <p className="text-[11px] font-bold uppercase text-slate-muted">
-                        Sonraki Bakım
-                      </p>
-                      <p className="text-sm font-extrabold text-navy">
-                        60.000 km Periyodik Bakım
-                      </p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-amber-warn px-3 py-1 text-xs font-extrabold text-white">
-                    <CountUp to={5800} suffix=" km" />
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-2xl border border-slate-100 bg-cloud px-3.5 py-2.5">
-                    <p className="text-xs font-extrabold text-navy">
-                      Yağ &amp; Filtre
-                    </p>
-                    <p className="text-xs font-semibold text-digital-green">
-                      ✓ Kadran Kanıtlı
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-100 bg-cloud px-3.5 py-2.5">
-                    <p className="text-xs font-extrabold text-navy">
-                      Fren Sistemi
-                    </p>
-                    <p className="text-xs font-semibold text-electric">
-                      ✓ Yetkili Servis
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <HeroShowcaseSlider />
           </div>
         </section>
 
@@ -563,7 +492,7 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <p className="text-sm font-extrabold text-white">
-                      WhatsApp Özeti &amp; İzinli Geri Çağırma
+                      WhatsApp Özeti &amp; Bakım Hatırlatma
                     </p>
                     <p className="text-xs font-medium text-slate-200">
                       İşlem bitince servis adınla WhatsApp linki + bakım zamanı
@@ -621,6 +550,7 @@ export default function LandingPage() {
 
       <SiteFooter rightSlot={<SocialLinks tone="light" />} />
 
+      <AnnouncementBannerModal announcement={activeAnnouncement} />
       <WhatsAppAdvisorFab />
     </div>
   );

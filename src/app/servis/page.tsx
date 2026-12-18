@@ -1,13 +1,5 @@
 import Link from "next/link";
-
-export const dynamic = "force-dynamic";
-import {
-  ArrowLeft,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import {
   ConsentScope,
   ConsentStatus,
@@ -16,7 +8,9 @@ import {
   UserRole,
 } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
+import { getActiveAnnouncementForAudience } from "@/lib/announcements";
 import { prisma } from "@/lib/prisma";
+import { AnnouncementBannerModal } from "@/components/layout/AnnouncementBannerModal";
 import { getAnonymizedServiceReport } from "@/lib/service-analytics";
 import {
   isServiceProActive,
@@ -25,20 +19,18 @@ import {
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { LogoutButton } from "@/components/auth/LogoutButton";
-import { ServiceWorkOrderTerminal } from "@/components/service/ServiceWorkOrderTerminal";
-import { ServiceAnalyticsPanel } from "@/components/service/ServiceAnalyticsPanel";
-import { RecallManagerPanel } from "@/components/service/RecallManagerPanel";
-import { ProBenefitsBanner } from "@/components/service/ProBenefitsBanner";
-import { ProGrowthStudioPanel } from "@/components/service/ProGrowthStudioPanel";
-import { ServicePendingAlertBar } from "@/components/service/ServicePendingAlertBar";
-import { ServiceProfileEditCard } from "@/components/service/ServiceProfileEditCard";
-import { formatTrPhoneDisplay } from "@/lib/phone";
-import { CountUp } from "@/components/bits/CountUp";
-import { ShinyText } from "@/components/bits/ShinyText";
+import { ServicePortalWorkspace } from "@/components/service/ServicePortalWorkspace";
+import { formatTrPhoneDisplay, normalizeTrPhone } from "@/lib/phone";
+import type {
+  MaintenanceReminderCandidate,
+  SentReminderItem,
+} from "@/lib/maintenance-reminder";
 import {
   buildAdvisorWhatsAppUrl,
   getAdvisorDisplayPhone,
 } from "@/lib/whatsapp-advisor";
+
+export const dynamic = "force-dynamic";
 
 const PRO_STATUS_LABELS: Record<ProApprovalStatus, string> = {
   NONE: "Standart (Basic)",
@@ -72,13 +64,14 @@ export default async function ServisPortalPage() {
     categories,
     initialSessions,
     initialReport,
-    recallRows,
-    recallRecords,
+    reminderRows,
+    reminderSourceRecords,
     campaigns,
     messages,
     reviews,
     allInsurances,
     partnerLinks,
+    activeAnnouncement,
   ] = await Promise.all([
     prisma.maintenanceCategory.findMany({
       where: { isActive: true, parentId: null },
@@ -112,12 +105,13 @@ export default async function ServisPortalPage() {
       ? prisma.recallRequest.findMany({
           where: { serviceCenterId: serviceCenter.id },
           orderBy: { createdAt: "desc" },
-          take: 10,
+          take: 20,
           select: {
             id: true,
             reason: true,
             channel: true,
             status: true,
+            recommendedDate: true,
             sentAt: true,
             vehicle: { select: { brand: true, model: true, year: true } },
           },
@@ -126,8 +120,8 @@ export default async function ServisPortalPage() {
     serviceCenter && isPro
       ? prisma.maintenanceRecord.findMany({
           where: { serviceCenterId: serviceCenter.id },
-          orderBy: { performedAt: "desc" },
-          take: 25,
+          orderBy: [{ performedAt: "desc" }, { kmAtService: "desc" }],
+          take: 200,
           select: {
             id: true,
             title: true,
@@ -135,9 +129,11 @@ export default async function ServisPortalPage() {
             performedAt: true,
             vehicle: {
               select: {
+                id: true,
                 brand: true,
                 model: true,
                 year: true,
+                owner: { select: { phone: true } },
                 consents: {
                   where: {
                     serviceCenterId: serviceCenter.id,
@@ -184,6 +180,7 @@ export default async function ServisPortalPage() {
           select: { insuranceCompanyId: true },
         })
       : Promise.resolve([]),
+    getActiveAnnouncementForAudience("SERVICE"),
   ]);
 
   const partnerSet = new Set(partnerLinks.map((p) => p.insuranceCompanyId));
@@ -194,21 +191,43 @@ export default async function ServisPortalPage() {
       : `${parts[0]} ${parts[parts.length - 1][0]}.`;
   };
 
-  const eligibleRecallRecords = recallRecords
-    .filter((r) => r.vehicle.consents.length > 0)
-    .map((r) => ({
-      maintenanceRecordId: r.id,
-      title: r.title,
-      kmAtService: r.kmAtService,
-      performedAt: r.performedAt.toISOString(),
-      vehicleLabel: `${r.vehicle.year} ${r.vehicle.brand} ${r.vehicle.model}`,
-    }));
+  // Group consented vehicle maintenance records to build smart averages (never expose phone/VIN/plate)
+  type SourceRecord = (typeof reminderSourceRecords)[number];
+  const recordsByVehicle = new Map<string, SourceRecord[]>();
+  for (const r of reminderSourceRecords) {
+    if (r.vehicle.consents.length === 0) continue;
+    const list = recordsByVehicle.get(r.vehicle.id);
+    if (list) {
+      list.push(r);
+    } else {
+      recordsByVehicle.set(r.vehicle.id, [r]);
+    }
+  }
 
-  const initialRecalls = recallRows.map((rc) => ({
+  const reminderCandidates: MaintenanceReminderCandidate[] = [];
+  for (const list of recordsByVehicle.values()) {
+    const latest = list[0];
+    const previous = list[1] ?? null;
+    reminderCandidates.push({
+      maintenanceRecordId: latest.id,
+      vehicleId: latest.vehicle.id,
+      vehicleLabel: `${latest.vehicle.year} ${latest.vehicle.brand} ${latest.vehicle.model}`,
+      title: latest.title,
+      kmAtService: latest.kmAtService,
+      performedAt: latest.performedAt.toISOString(),
+      previousKm: previous ? previous.kmAtService : null,
+      previousPerformedAt: previous ? previous.performedAt.toISOString() : null,
+      recordCount: list.length,
+      hasCustomerPhone: Boolean(normalizeTrPhone(latest.vehicle.owner?.phone ?? "")),
+    });
+  }
+
+  const initialReminders: SentReminderItem[] = reminderRows.map((rc) => ({
     id: rc.id,
     reason: rc.reason,
     channel: rc.channel,
     status: rc.status,
+    recommendedDate: rc.recommendedDate?.toISOString() ?? null,
     sentAt: rc.sentAt?.toISOString() ?? null,
     vehicleLabel: `${rc.vehicle.year} ${rc.vehicle.brand} ${rc.vehicle.model}`,
   }));
@@ -324,174 +343,75 @@ export default async function ServisPortalPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 space-y-6 px-4 py-8 sm:px-6">
-        {isPro && pendingTotal > 0 && (
-          <div id="pro-iletisim-uyari">
-            <ServicePendingAlertBar
-              pendingMessages={pendingMessages}
-              pendingReviews={pendingReviews}
-            />
-          </div>
-        )}
-
-        {/* Service Identity Banner */}
-        <section className="relative overflow-hidden rounded-3xl bg-navy p-6 text-white shadow-lg sm:p-8">
-          <img
-            src="/banners/pro-workshop.jpg"
-            alt="SERVIQ Servis Terminali"
-            className="absolute inset-0 h-full w-full object-cover opacity-25"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-navy/95 via-navy/85 to-navy/70" />
-
-          <div className="relative flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-digital-green">
-                <ShieldCheck className="h-4 w-4" />
-                Güvenli Servis Terminali
-              </div>
-              <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
-                {serviceCenter ? serviceCenter.name : "Servis İşletmesi"}
-              </h1>
-              <p className="mt-1 text-sm text-slate-300">
-                Yetkili: <strong className="text-white">{user.fullName}</strong>
-                {serviceCenter
-                  ? ` • ${serviceCenter.district}, ${serviceCenter.city}`
-                  : ""}
-              </p>
-            </div>
-
-            {serviceCenter && (
-              <div className="flex flex-col items-end gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
-                    serviceCenter.tier === ServiceTier.PRO
-                      ? "bg-electric text-white"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  {serviceCenter.tier === ServiceTier.PRO ? (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <ShinyText text={`${serviceCenter.tier} PAKET`} />
-                    </>
-                  ) : (
-                    <>
-                      <Wrench className="h-3.5 w-3.5" />
-                      <span>{serviceCenter.tier} PAKET</span>
-                    </>
-                  )}
-                </span>
-                <span className="text-xs font-semibold text-slate-200">
-                  {PRO_STATUS_LABELS[serviceCenter.proStatus]}
-                  {remainingProDays !== null && activeProEndLabel ? (
-                    <>
-                      {" "}
-                      (<CountUp to={remainingProDays} durationMs={650} /> gün
-                      kaldı • Bitiş: {activeProEndLabel})
-                    </>
-                  ) : null}
-                </span>
-                {isPro && (
-                  <a
-                    href={buildAdvisorWhatsAppUrl("pro_renew", serviceCenter.name)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`Danışman: ${getAdvisorDisplayPhone()}`}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-digital-green/60 bg-digital-green/20 px-3 text-xs font-extrabold text-white transition hover:bg-digital-green"
-                  >
-                    <span>Üyeliği Uzat / Danışman</span>
-                    <span className="hidden font-mono text-[10px] text-slate-200 sm:inline">
-                      ({getAdvisorDisplayPhone()})
-                    </span>
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Visual PRO Benefits Strip / Upgrade Banner */}
-        {serviceCenter && (
-          <ProBenefitsBanner
-            isPro={isPro}
-            serviceName={serviceCenter.name}
-            remainingProDays={remainingProDays}
-          />
-        )}
-
-        {/* Service Profile & 81-Province Location Editor */}
-        {serviceCenter && (
-          <ServiceProfileEditCard
-            initialName={serviceCenter.name}
-            initialCity={serviceCenter.city}
-            initialDistrict={serviceCenter.district}
-            initialPhone={
-              serviceCenter.phone ? formatTrPhoneDisplay(serviceCenter.phone) : ""
-            }
-            initialAddress={serviceCenter.address ?? ""}
-          />
-        )}
-
-        {/* Camera / OCR + Active Zero-Knowledge Work Orders + 60s Maintenance */}
-        {serviceCenter && (
-          <ServiceWorkOrderTerminal
-            initialSessions={initialSessions}
-            categories={categories}
-            serviceName={serviceCenter.name}
-            showDevHint={process.env.NODE_ENV !== "production"}
-          />
-        )}
-
-        {/* Anonymized Service Report (BASIC: Monthly / PRO: Daily-Weekly-Monthly) */}
-        {initialReport && <ServiceAnalyticsPanel initialReport={initialReport} />}
-
-        {/* Consented Recall Manager (PRO-only) */}
-        {serviceCenter && (
-          <RecallManagerPanel
-            isProActive={isPro}
-            eligibleRecords={eligibleRecallRecords}
-            initialRecalls={initialRecalls}
-          />
-        )}
-
-        {/* PRO Growth Studio: Campaigns, Messages, Review Replies & Insurance */}
-        {serviceCenter && (
-          <ProGrowthStudioPanel
-            isProActive={isPro}
-            initialCampaigns={campaigns.map((c) => ({
-              id: c.id,
-              title: c.title,
-              discountBadge: c.discountBadge,
-              description: c.description,
-              validUntil: c.validUntil?.toISOString() ?? null,
-              isActive: c.isActive,
-            }))}
-            initialMessages={messages.map((m) => ({
-              id: m.id,
-              senderLabel: maskName(m.sender.fullName),
-              subject: m.subject,
-              body: m.body,
-              serviceReply: m.serviceReply,
-              createdAt: m.createdAt.toISOString(),
-            }))}
-            initialReviews={reviews.map((r) => ({
-              id: r.id,
-              authorLabel: maskName(r.author.fullName),
-              rating: r.rating,
-              comment: r.comment,
-              serviceReply: r.serviceReply,
-              createdAt: r.createdAt.toISOString(),
-            }))}
-            initialInsurances={allInsurances.map((ins) => ({
-              id: ins.id,
-              name: ins.name,
-              code: ins.code,
-              enabled: partnerSet.has(ins.id),
-            }))}
-          />
-        )}
+      <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <ServicePortalWorkspace
+          serviceCenter={
+            serviceCenter
+              ? {
+                  name: serviceCenter.name,
+                  city: serviceCenter.city,
+                  district: serviceCenter.district,
+                  phone: serviceCenter.phone
+                    ? formatTrPhoneDisplay(serviceCenter.phone)
+                    : "",
+                  address: serviceCenter.address ?? "",
+                  tier: serviceCenter.tier === ServiceTier.PRO ? "PRO" : "BASIC",
+                  proStatusLabel: PRO_STATUS_LABELS[serviceCenter.proStatus],
+                }
+              : null
+          }
+          userFullName={user.fullName}
+          isPro={isPro}
+          remainingProDays={remainingProDays}
+          activeProEndLabel={activeProEndLabel}
+          advisorWhatsappUrl={
+            serviceCenter
+              ? buildAdvisorWhatsAppUrl("pro_renew", serviceCenter.name)
+              : null
+          }
+          advisorDisplayPhone={getAdvisorDisplayPhone()}
+          pendingMessages={pendingMessages}
+          pendingReviews={pendingReviews}
+          initialSessions={initialSessions}
+          categories={categories}
+          initialReport={initialReport}
+          reminderCandidates={reminderCandidates}
+          initialReminders={initialReminders}
+          campaigns={campaigns.map((c) => ({
+            id: c.id,
+            title: c.title,
+            discountBadge: c.discountBadge,
+            description: c.description,
+            validUntil: c.validUntil?.toISOString() ?? null,
+            isActive: c.isActive,
+          }))}
+          messages={messages.map((m) => ({
+            id: m.id,
+            senderLabel: maskName(m.sender.fullName),
+            subject: m.subject,
+            body: m.body,
+            serviceReply: m.serviceReply,
+            createdAt: m.createdAt.toISOString(),
+          }))}
+          reviews={reviews.map((r) => ({
+            id: r.id,
+            authorLabel: maskName(r.author.fullName),
+            rating: r.rating,
+            comment: r.comment,
+            serviceReply: r.serviceReply,
+            createdAt: r.createdAt.toISOString(),
+          }))}
+          insurances={allInsurances.map((ins) => ({
+            id: ins.id,
+            name: ins.name,
+            code: ins.code,
+            enabled: partnerSet.has(ins.id),
+          }))}
+          showDevHint={process.env.NODE_ENV !== "production"}
+        />
       </main>
 
+      <AnnouncementBannerModal announcement={activeAnnouncement} />
       <SiteFooter />
     </div>
   );

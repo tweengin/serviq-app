@@ -64,7 +64,7 @@ export function ProBenefitsBanner({
     },
     {
       icon: BellRing,
-      title: "İzinli Geri Çağırma",
+      title: "Bakım Hatırlatma",
       tag: "Kampanya & sigorta vitrini",
     },
   ];

@@ -1,7 +1,9 @@
 import React from "react";
 import { UserRole } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
+import { getActiveAnnouncementForAudience } from "@/lib/announcements";
 import { prisma } from "@/lib/prisma";
+import { AnnouncementBannerModal } from "@/components/layout/AnnouncementBannerModal";
 import {
   AppShell,
   type OwnerNotificationItem,
@@ -14,7 +16,7 @@ export default async function AppSectionLayout({
 }) {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
 
-  const [repliedMessages, repliedReviews] = await Promise.all([
+  const [repliedMessages, repliedReviews, activeAnnouncement] = await Promise.all([
     prisma.serviceMessage.findMany({
       where: {
         senderUserId: user.id,
@@ -49,6 +51,7 @@ export default async function AppSectionLayout({
         serviceCenter: { select: { name: true } },
       },
     }),
+    getActiveAnnouncementForAudience("OWNER"),
   ]);
 
   const notifications: OwnerNotificationItem[] = [
@@ -85,6 +88,7 @@ export default async function AppSectionLayout({
       notifications={notifications}
     >
       {children}
+      <AnnouncementBannerModal announcement={activeAnnouncement} />
     </AppShell>
   );
 }

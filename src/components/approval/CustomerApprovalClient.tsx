@@ -227,7 +227,7 @@ export function CustomerApprovalClient({
       {/* One-Click Consent Controls */}
       <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-base font-extrabold text-navy">
-          Tek Tıkla Paylaşım ve Geri Çağırma İzinleri
+          Tek Tıkla Paylaşım ve Bakım Hatırlatma İzinleri
         </h2>
 
         {savedNotice && (
@@ -300,10 +300,11 @@ export function CustomerApprovalClient({
             />
             <div>
               <p className="text-sm font-extrabold text-navy">
-                Bakım Hatırlatma &amp; Geri Çağırma İzni
+                Periyodik Bakım Hatırlatma İzni
               </p>
               <p className="text-xs font-medium text-slate-muted">
-                {initial.serviceName} yaklaşan bakım/geri çağırma için ulaşabilsin.
+                {initial.serviceName} yaklaşan periyodik bakım zamanınız için
+                size hatırlatma gönderebilsin.
               </p>
             </div>
           </div>

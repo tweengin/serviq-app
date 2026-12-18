@@ -23,7 +23,6 @@ import {
   Wrench,
 } from "lucide-react";
 import type { DirectoryPayload, DirectoryServiceCard } from "@/lib/directory";
-import type { ExternalPlaceEnterpriseDetails } from "@/lib/google-places";
 import { buildFreeGoogleMapsDirUrl } from "@/lib/geo";
 import { getDistrictsByCity, TR_CITIES } from "@/data/tr-locations";
 import {
@@ -48,11 +47,6 @@ export function ServiceDirectoryClient({
   const [loading, setLoading] = useState(false);
   const [geoNotice, setGeoNotice] = useState<string | null>(null);
   const availableDistricts = city ? getDistrictsByCity(city) : [];
-
-  const [placeDetails, setPlaceDetails] = useState<
-    Record<string, ExternalPlaceEnterpriseDetails>
-  >({});
-  const [loadingPlaceId, setLoadingPlaceId] = useState<string | null>(null);
 
   const [reviewOpenId, setReviewOpenId] = useState<string | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
@@ -129,22 +123,6 @@ export function ServiceDirectoryClient({
       },
       { timeout: 6000 }
     );
-  }
-
-  async function loadEnterpriseDetails(placeId: string) {
-    if (placeDetails[placeId]) return;
-    setLoadingPlaceId(placeId);
-    try {
-      const res = await fetch(
-        `/api/services/places/${encodeURIComponent(placeId)}`
-      );
-      if (res.ok) {
-        const json = await res.json();
-        setPlaceDetails((prev) => ({ ...prev, [placeId]: json.details }));
-      }
-    } finally {
-      setLoadingPlaceId(null);
-    }
   }
 
   async function submitReview(serviceId: string) {
@@ -669,113 +647,6 @@ export function ServiceDirectoryClient({
         enableInAppRoute={enableInAppRoute}
         externalRouteTarget={externalRouteTarget}
       />
-
-      {/* External Regional Services (Quota-Controlled Google Places Adapter) */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-navy">
-            Bölgedeki Diğer Servisler ({data.externalPlaces.length})
-          </h2>
-          <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-muted">
-            {data.externalSource === "google_places"
-              ? "Google Places API (Kota Korumalı)"
-              : "Yerel Harita Örneği (API Anahtarsız)"}
-          </span>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {data.externalPlaces.map((place) => {
-            const detail = placeDetails[place.placeId];
-            const freeDirUrl = buildFreeGoogleMapsDirUrl({
-              destLat: place.latitude,
-              destLng: place.longitude,
-              placeId: place.placeId,
-              queryFallback: `${place.name} ${place.formattedAddress}`,
-            });
-
-            return (
-              <div
-                key={place.placeId}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-sm font-extrabold text-navy">
-                      {place.name}
-                    </h3>
-                    <MapPin className="h-4 w-4 shrink-0 text-slate-muted" />
-                  </div>
-                  <p className="mt-1 text-xs font-medium text-slate-muted">
-                    {place.formattedAddress}
-                  </p>
-                </div>
-
-                {detail ? (
-                  <div className="space-y-1.5 rounded-xl border border-slate-100 bg-cloud p-3 text-xs">
-                    <p className="font-bold text-navy">
-                      Tel: {detail.phone ?? "Paylaşılmamış"}
-                    </p>
-                    <p className="font-semibold text-slate-muted">
-                      Puan:{" "}
-                      {detail.rating !== null
-                        ? `${detail.rating} ★ (${detail.userRatingCount ?? 0} yorum)`
-                        : "Yok"}
-                      {detail.openNow !== null
-                        ? detail.openNow
-                          ? " • Şu an açık"
-                          : " • Kapalı"
-                        : ""}
-                    </p>
-                    {detail.googleMapsUri && (
-                      <a
-                        href={detail.googleMapsUri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-bold text-electric"
-                      >
-                        Haritada Aç <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={loadingPlaceId === place.placeId}
-                    onClick={() => loadEnterpriseDetails(place.placeId)}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric"
-                  >
-                    <Phone className="h-4 w-4 text-electric" />
-                    {loadingPlaceId === place.placeId
-                      ? "Yükleniyor..."
-                      : "Telefon & Puanı Göster"}
-                  </button>
-                )}
-
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={freeDirUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-digital-green/40 bg-digital-green/10 px-3 text-[11px] font-extrabold text-navy transition hover:bg-digital-green/20"
-                  >
-                    <Navigation className="h-3.5 w-3.5 text-digital-green" />
-                    Yol Tarifi (Ücretsiz)
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-
-                  <Link
-                    href={`/araclarim?placeId=${encodeURIComponent(place.placeId)}`}
-                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-navy transition hover:border-electric"
-                  >
-                    <Wrench className="h-3.5 w-3.5 text-electric" />
-                    Aracıma Bağla
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }

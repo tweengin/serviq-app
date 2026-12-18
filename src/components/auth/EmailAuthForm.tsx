@@ -687,7 +687,7 @@ export function EmailAuthForm({
                   Aracımın teknik bakım geçmişinin (adım, telefonum, plaka ve
                   şase numaram gizli tutularak) yalnızca servis okutması
                   sırasında görüntülenmesine ve yalnızca aracıma işlem yapmış
-                  servisin eksik/hatalı işlem geri çağırması için benimle
+                  servisin yaklaşan periyodik bakım hatırlatmaları için benimle
                   iletişim kurmasına izin veriyorum.{" "}
                   <span className="rounded bg-cloud px-1.5 py-0.5 text-[10px] font-bold text-slate-muted">
                     İsteğe Bağlı

@@ -76,7 +76,7 @@ export function ProGrowthStudioPanel({
   >(() => {
     if (initialMessages.some((m) => !m.serviceReply)) return "messages";
     if (initialReviews.some((r) => !r.serviceReply)) return "reviews";
-    return "campaigns";
+    return "messages";
   });
 
   // New campaign state

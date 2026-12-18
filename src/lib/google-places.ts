@@ -39,50 +39,7 @@ const FALLBACK_PLACES: Array<
     userRatingCount: number;
     openNow: boolean;
   }
-> = [
-  {
-    placeId: "fallback_kadikoy_oto_1",
-    name: "Marmara Oto Tamir & Bakım",
-    formattedAddress: "Hasanpaşa Mah. Kurbağalıdere Cad. No:34 Kadıköy/İstanbul",
-    cityHint: "istanbul",
-    latitude: 40.9918,
-    longitude: 29.0372,
-    googleMapsUri: "https://maps.google.com/?q=Kadikoy+Istanbul+Oto+Servis",
-    source: "local_fallback",
-    phone: "+90 216 330 44 10",
-    rating: 4.5,
-    userRatingCount: 112,
-    openNow: true,
-  },
-  {
-    placeId: "fallback_bostanci_oto_2",
-    name: "Bostancı Sanayi Uzman Servis",
-    formattedAddress: "Bostancı Oto Sanayi Sitesi B Blok No:18 Ataşehir/İstanbul",
-    cityHint: "istanbul",
-    latitude: 40.9642,
-    longitude: 29.1045,
-    googleMapsUri: "https://maps.google.com/?q=Bostanci+Oto+Sanayi+Istanbul",
-    source: "local_fallback",
-    phone: "+90 216 575 21 80",
-    rating: 4.3,
-    userRatingCount: 84,
-    openNow: true,
-  },
-  {
-    placeId: "fallback_ankara_sasmaz_3",
-    name: "Başkent Şaşmaz Oto Servis",
-    formattedAddress: "Şaşmaz Oto Sanayi 2544. Sok. No:12 Etimesgut/Ankara",
-    cityHint: "ankara",
-    latitude: 39.9412,
-    longitude: 32.7248,
-    googleMapsUri: "https://maps.google.com/?q=Sasmaz+Oto+Sanayi+Ankara",
-    source: "local_fallback",
-    phone: "+90 312 278 19 40",
-    rating: 4.6,
-    userRatingCount: 147,
-    openNow: true,
-  },
-];
+> = [];
 
 function getFallbackPlaces(
   city?: string,

@@ -4,7 +4,6 @@ import {
   Building2,
   CalendarPlus,
   CheckCircle2,
-  FileSearch,
   ShieldAlert,
   Sparkles,
   Users,
@@ -18,6 +17,8 @@ import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AdminCatalogManager } from "@/components/admin/AdminCatalogManager";
+import { AdminAnnouncementManager } from "@/components/admin/AdminAnnouncementManager";
+import { AdminAuditLogPanel } from "@/components/admin/AdminAuditLogPanel";
 
 async function updateServiceProStatus(formData: FormData) {
   "use server";
@@ -147,6 +148,7 @@ export default async function AdminPage() {
     consentCount,
     recallCount,
     auditLogs,
+    announcements,
   ] = await Promise.all([
     prisma.serviceCenter.findMany({
       include: { owner: { select: { fullName: true, phone: true, email: true } } },
@@ -165,7 +167,10 @@ export default async function AdminPage() {
     prisma.recallRequest.count(),
     prisma.auditLog.findMany({
       orderBy: { createdAt: "desc" },
-      take: 25,
+      take: 200,
+    }),
+    prisma.siteAnnouncement.findMany({
+      orderBy: { createdAt: "desc" },
     }),
   ]);
 
@@ -241,7 +246,7 @@ export default async function AdminPage() {
               icon: CheckCircle2,
             },
             { label: "Paylaşım İzni", value: consentCount, icon: ShieldAlert },
-            { label: "Geri Çağırma", value: recallCount, icon: Sparkles },
+            { label: "Bakım Hatırlatma", value: recallCount, icon: Sparkles },
           ].map((stat) => {
             const Icon = stat.icon;
             return (
@@ -428,50 +433,34 @@ export default async function AdminPage() {
           }))}
         />
 
-        {/* AuditLogs */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-2">
-            <FileSearch className="h-5 w-5 text-electric" />
-            <h2 className="text-lg font-extrabold text-navy">
-              Denetim Kayıtları
-            </h2>
-          </div>
+        {/* Admin Pop-up Announcement / Campaign Manager */}
+        <AdminAnnouncementManager
+          initialAnnouncements={announcements.map((a) => ({
+            id: a.id,
+            badge: a.badge,
+            title: a.title,
+            body: a.body,
+            ctaLabel: a.ctaLabel,
+            ctaUrl: a.ctaUrl,
+            imageUrl: a.imageUrl,
+            audience: a.audience,
+            isActive: a.isActive,
+            updatedAt: a.updatedAt.toISOString(),
+          }))}
+        />
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-muted">
-                  <th className="py-2 pr-3 font-bold">Zaman</th>
-                  <th className="py-2 pr-3 font-bold">İşlem</th>
-                  <th className="py-2 pr-3 font-bold">Rol</th>
-                  <th className="py-2 pr-3 font-bold">Hedef</th>
-                  <th className="py-2 font-bold">Detay</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {auditLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-slate-muted">
-                      {log.createdAt.toLocaleString("tr-TR")}
-                    </td>
-                    <td className="py-2.5 pr-3 font-bold text-navy">
-                      {log.action}
-                    </td>
-                    <td className="py-2.5 pr-3 font-semibold text-electric">
-                      {log.actorRole}
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-muted">
-                      {log.targetType}:{log.targetId.slice(0, 12)}
-                    </td>
-                    <td className="py-2.5 font-mono text-[11px] text-slate-muted">
-                      {log.metadataJson ? JSON.stringify(log.metadataJson) : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        {/* Daily Collapsible AuditLogs */}
+        <AdminAuditLogPanel
+          logs={auditLogs.map((log) => ({
+            id: log.id,
+            action: log.action,
+            actorRole: log.actorRole,
+            targetType: log.targetType,
+            targetId: log.targetId,
+            metadataText: log.metadataJson ? JSON.stringify(log.metadataJson) : "—",
+            createdAt: log.createdAt.toISOString(),
+          }))}
+        />
       </main>
 
       <SiteFooter />

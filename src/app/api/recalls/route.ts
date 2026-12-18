@@ -8,14 +8,23 @@ import {
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
+import { normalizeTrPhone } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import { isServiceProActive } from "@/lib/work-order-access";
+import type { MaintenanceReminderCandidate } from "@/lib/maintenance-reminder";
 
-const recallSchema = z.object({
+const reminderSchema = z.object({
   maintenanceRecordId: z.string().min(5),
-  reason: z.string().trim().min(4, "Geri çağırma sebebi zorunludur.").max(250),
+  messageText: z
+    .string()
+    .trim()
+    .min(10, "Hatırlatma mesajı en az 10 karakter olmalıdır.")
+    .max(1000, "Mesaj en fazla 1000 karakter olabilir."),
   recommendedDate: z.string().optional().nullable(),
-  channel: z.enum(["WHATSAPP", "SMS", "IN_APP"]).default("WHATSAPP"),
+  intervalMonths: z.coerce.number().int().min(1).max(60).default(12),
+  intervalKm: z.coerce.number().int().min(1000).max(100000).default(15000),
+  reason: z.string().trim().max(250).optional(),
+  channel: z.enum(["WHATSAPP"]).default("WHATSAPP"),
 });
 
 function currentPeriodMonth(): string {
@@ -50,18 +59,18 @@ export async function GET() {
   if (!isServiceProActive(serviceCenter)) {
     return NextResponse.json(
       {
-        error: "İzinli geri çağırma modülü yalnızca PRO servisler için aktiftir.",
+        error: "Bakım hatırlatma modülü yalnızca PRO servisler için aktiftir.",
         isProActive: false,
       },
       { status: 403 }
     );
   }
 
-  const [records, recalls] = await Promise.all([
+  const [records, reminders] = await Promise.all([
     prisma.maintenanceRecord.findMany({
       where: { serviceCenterId: serviceCenter.id },
-      orderBy: { performedAt: "desc" },
-      take: 25,
+      orderBy: [{ performedAt: "desc" }, { kmAtService: "desc" }],
+      take: 200,
       select: {
         id: true,
         title: true,
@@ -73,6 +82,7 @@ export async function GET() {
             brand: true,
             model: true,
             year: true,
+            owner: { select: { phone: true } },
             consents: {
               where: {
                 serviceCenterId: serviceCenter.id,
@@ -109,20 +119,39 @@ export async function GET() {
     }),
   ]);
 
-  const eligibleRecords = records
-    .filter((r) => r.vehicle.consents.length > 0)
-    .map((r) => ({
-      maintenanceRecordId: r.id,
-      title: r.title,
-      kmAtService: r.kmAtService,
-      performedAt: r.performedAt.toISOString(),
-      vehicleLabel: `${r.vehicle.year} ${r.vehicle.brand} ${r.vehicle.model}`,
-    }));
+  const byVehicle = new Map<string, typeof records>();
+  for (const r of records) {
+    if (r.vehicle.consents.length === 0) continue;
+    const list = byVehicle.get(r.vehicle.id);
+    if (list) {
+      list.push(r);
+    } else {
+      byVehicle.set(r.vehicle.id, [r]);
+    }
+  }
+
+  const eligibleRecords: MaintenanceReminderCandidate[] = [];
+  for (const list of byVehicle.values()) {
+    const latest = list[0];
+    const previous = list[1] ?? null;
+    eligibleRecords.push({
+      maintenanceRecordId: latest.id,
+      vehicleId: latest.vehicle.id,
+      vehicleLabel: `${latest.vehicle.year} ${latest.vehicle.brand} ${latest.vehicle.model}`,
+      title: latest.title,
+      kmAtService: latest.kmAtService,
+      performedAt: latest.performedAt.toISOString(),
+      previousKm: previous ? previous.kmAtService : null,
+      previousPerformedAt: previous ? previous.performedAt.toISOString() : null,
+      recordCount: list.length,
+      hasCustomerPhone: Boolean(normalizeTrPhone(latest.vehicle.owner?.phone ?? "")),
+    });
+  }
 
   return NextResponse.json({
     isProActive: true,
     eligibleRecords,
-    recalls: recalls.map((rc) => ({
+    reminders: reminders.map((rc) => ({
       id: rc.id,
       reason: rc.reason,
       channel: rc.channel,
@@ -160,17 +189,20 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "İzinli geri çağırma bildirimi göndermek için aktif PRO paketi gereklidir.",
+          "Bakım hatırlatma göndermek için aktif PRO paketi gereklidir.",
       },
       { status: 403 }
     );
   }
 
   const body = await request.json();
-  const parsed = recallSchema.safeParse(body);
+  const parsed = reminderSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Geçersiz geri çağırma isteği." },
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Geçersiz bakım hatırlatma isteği.",
+      },
       { status: 400 }
     );
   }
@@ -184,12 +216,14 @@ export async function POST(request: Request) {
     select: {
       id: true,
       title: true,
+      kmAtService: true,
       vehicle: {
         select: {
           id: true,
           brand: true,
           model: true,
           year: true,
+          owner: { select: { phone: true } },
         },
       },
     },
@@ -215,8 +249,7 @@ export async function POST(request: Request) {
   if (!consent) {
     return NextResponse.json(
       {
-        error:
-          "Araç sahibinin geri çağırma / hatırlatma izni aktif değil.",
+        error: "Araç sahibinin periyodik bakım hatırlatma izni aktif değil.",
       },
       { status: 403 }
     );
@@ -227,14 +260,19 @@ export async function POST(request: Request) {
   const validRecommendedDate =
     parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
 
-  const recall = await prisma.$transaction(async (tx) => {
+  const summaryReason =
+    data.reason && data.reason.length >= 4
+      ? data.reason
+      : `Periyodik Bakım Hatırlatma (${data.intervalMonths} ay / ${data.intervalKm.toLocaleString("tr-TR")} km)`;
+
+  const reminder = await prisma.$transaction(async (tx) => {
     const created = await tx.recallRequest.create({
       data: {
         serviceCenterId: serviceCenter.id,
         vehicleId: record.vehicle.id,
         consentId: consent.id,
         maintenanceRecordId: record.id,
-        reason: data.reason,
+        reason: summaryReason,
         recommendedDate: validRecommendedDate,
         status: RecallStatus.SENT,
         channel: data.channel,
@@ -267,43 +305,41 @@ export async function POST(request: Request) {
   await writeAuditLog({
     actorUserId: user.id,
     actorRole: user.role,
-    action: "RECALL_REQUEST_SENT",
+    action: "MAINTENANCE_REMINDER_SENT",
     targetType: "RecallRequest",
-    targetId: recall.id,
+    targetId: reminder.id,
     metadata: {
       serviceCenterId: serviceCenter.id,
       maintenanceRecordId: record.id,
       channel: data.channel,
-      reason: data.reason,
+      intervalMonths: data.intervalMonths,
+      intervalKm: data.intervalKm,
+      recommendedDate: validRecommendedDate?.toISOString() ?? null,
     },
   });
 
-  // Zero-Knowledge WhatsApp template (starts with service name, NO VIN/plate/phone)
-  const messageText = [
-    `${serviceCenter.name} — İzinli Bakım / Geri Çağırma Bildirimi`,
-    `Araç: ${record.vehicle.year} ${record.vehicle.brand} ${record.vehicle.model}`,
-    `Referans İşlem: ${record.title}`,
-    `Sebep: ${data.reason}`,
-    validRecommendedDate
-      ? `Önerilen Tarih: ${validRecommendedDate.toLocaleDateString("tr-TR")}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  // Zero-Knowledge: Phone is resolved server-side only to build wa.me link and is never returned in JSON
+  const canonicalPhone = normalizeTrPhone(record.vehicle.owner?.phone ?? "");
+  const waNumber = canonicalPhone ? canonicalPhone.slice(1) : "";
+  const fullMessage = `${serviceCenter.name}\n${data.messageText}`;
+  const whatsappUrl = waNumber
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(fullMessage)}`
+    : `https://wa.me/?text=${encodeURIComponent(fullMessage)}`;
 
   return NextResponse.json(
     {
       ok: true,
-      recall: {
-        id: recall.id,
-        reason: recall.reason,
-        channel: recall.channel,
-        status: recall.status,
-        sentAt: recall.sentAt?.toISOString() ?? now.toISOString(),
+      hasDirectPhone: Boolean(waNumber),
+      whatsappUrl,
+      reminder: {
+        id: reminder.id,
+        reason: reminder.reason,
+        channel: reminder.channel,
+        status: reminder.status,
+        recommendedDate: reminder.recommendedDate?.toISOString() ?? null,
+        sentAt: reminder.sentAt?.toISOString() ?? now.toISOString(),
         vehicleLabel: `${record.vehicle.year} ${record.vehicle.brand} ${record.vehicle.model}`,
       },
-      whatsappUrl: `https://wa.me/?text=${encodeURIComponent(messageText)}`,
-      messageText,
     },
     { status: 201 }
   );
