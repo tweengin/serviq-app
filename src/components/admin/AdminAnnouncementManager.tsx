@@ -32,6 +32,34 @@ const AUDIENCE_LABELS: Record<AdminAnnouncementRow["audience"], string> = {
   SERVICE: "Servis Portalı",
 };
 
+const PRESET_VISUALS: Array<{ label: string; url: string; suggestedLink: string }> = [
+  {
+    label: "90 Gün PRO",
+    url: "/campaigns/promo-1-pro-trial.jpg",
+    suggestedLink: "/giris?intent=service",
+  },
+  {
+    label: "Kışlık Bakım",
+    url: "/campaigns/promo-2-winter-care.jpg",
+    suggestedLink: "/servisler",
+  },
+  {
+    label: "Güvenilir Geçmiş",
+    url: "/campaigns/promo-3-verified-history.jpg",
+    suggestedLink: "/giris?intent=owner",
+  },
+  {
+    label: "Bakım Hatırlatma",
+    url: "/showcase/infographic-2-reminder.jpg",
+    suggestedLink: "/servis",
+  },
+  {
+    label: "Yakındaki Servisler",
+    url: "/showcase/infographic-3-map.jpg",
+    suggestedLink: "/servisler",
+  },
+];
+
 export function AdminAnnouncementManager({
   initialAnnouncements,
 }: {
@@ -225,6 +253,62 @@ export function AdminAnnouncementManager({
                 placeholder="Görsel URL (Opsiyonel)"
                 className="min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-navy"
               />
+            </div>
+
+            {/* One-Click Preset Visual Picker */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-extrabold text-slate-muted">
+                  Hazır Görsel Seç (Tek Tıkla URL Doldurur)
+                </p>
+                {imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setImageUrl("")}
+                    className="text-[11px] font-bold text-electric hover:underline"
+                  >
+                    Görseli Temizle
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {PRESET_VISUALS.map((preset) => {
+                  const selected = imageUrl === preset.url;
+                  return (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      onClick={() => {
+                        setImageUrl(preset.url);
+                        if (!ctaUrl.trim()) {
+                          setCtaUrl(preset.suggestedLink);
+                        }
+                      }}
+                      className={`group overflow-hidden rounded-xl border-2 bg-white text-left transition ${
+                        selected
+                          ? "border-electric ring-2 ring-electric/20"
+                          : "border-slate-200 hover:border-electric/60"
+                      }`}
+                    >
+                      <div className="aspect-[16/9] w-full overflow-hidden bg-cloud">
+                        <img
+                          src={preset.url}
+                          alt={preset.label}
+                          className="h-full w-full object-cover transition group-hover:scale-105"
+                        />
+                      </div>
+                      <p
+                        className={`truncate px-2 py-1.5 text-[11px] font-extrabold ${
+                          selected ? "text-electric" : "text-navy"
+                        }`}
+                      >
+                        {preset.label}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <button
