@@ -26,3 +26,8 @@ Bu belge, `ui-ux-pro-max` ve `frontend-design` yaklaşımlarını SERVIQ platfor
 - **Şase / Şase No:** Kullanıcıya görünen hiçbir ekranda `VIN` kısaltması yazılmaz.
 - **Serviste:** İş emri ve kamera akışlarında `kapıda` yerine **"serviste"** ifadesi kullanılır.
 - **Geçmiş Erişimi:** Rakip servislerin kayıtlarını gözetleme algısı yaratacak ifadeler yerine **"Servise gelen aracın tüm bakım geçmişi"** ifadesi kullanılır.
+
+## 5. Çapraz Tarayıcı Mobil Form & Taşma Kuralları (iOS Safari + Android Chrome)
+- **iOS Auto-Zoom Koruması:** Mobilde (`< 768px`) tüm `input`, `select` ve `textarea` alanları en az `16px` font boyutunda tutulur; böylece dokunulduğunda ekran yakınlaşıp üst bar dışarı taşmaz.
+- **Tek Tip `<select>` Görünümü:** Tüm tarayıcılarda `appearance: none` + özel SVG ok ikonu ile `48px` (`min-h-12`) yükseklik ve köşe yuvarlaklığı korunur.
+- **Yatay Taşma Kilidi:** Sticky header ve alt menüyü bozmamak için `overflow-x: hidden` yerine köklerde `overflow-x: clip` ve flex/grid sütunlarında `min-w-0` kullanılır.

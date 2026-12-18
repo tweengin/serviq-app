@@ -266,7 +266,7 @@ export default async function ServisPortalPage() {
   const pendingTotal = pendingMessages.length + pendingReviews.length;
 
   return (
-    <div className="flex min-h-screen flex-col bg-cloud text-navy">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-cloud text-navy">
       <header className="sticky top-0 z-30 border-b border-white/10 bg-navy text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
@@ -324,7 +324,7 @@ export default async function ServisPortalPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 space-y-6 px-4 py-8 sm:px-6">
         {isPro && pendingTotal > 0 && (
           <div id="pro-iletisim-uyari">
             <ServicePendingAlertBar

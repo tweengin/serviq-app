@@ -60,10 +60,15 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [locallyReadKeys, setLocallyReadKeys] = useState<string[]>([]);
   const [allReadLocally, setAllReadLocally] = useState(false);
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -107,8 +112,10 @@ export function AppShell({
     router.refresh();
   }
 
+  const activeBase = pendingHref ?? pathname;
+
   return (
-    <div className="bg-serviq-canvas min-h-screen text-navy lg:flex">
+    <div className="bg-serviq-canvas min-h-screen overflow-x-clip text-navy lg:flex">
       {/* Desktop Left Deep Navy Sidebar */}
       <aside className="relative hidden overflow-hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:bg-navy lg:text-white">
         <div
@@ -124,18 +131,23 @@ export function AppShell({
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+                activeBase === item.href || activeBase.startsWith(`${item.href}/`);
+              const isPending = pendingHref === item.href;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
+                  onClick={() => {
+                    if (pathname !== item.href) setPendingHref(item.href);
+                  }}
                   className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold transition ${
                     isActive
                       ? "bg-electric text-white shadow-sm"
                       : "text-slate-300 hover:bg-navy-light hover:text-white"
                   }`}
                 >
-                  <Icon className="h-5 w-5 shrink-0" />
+                  <Icon className={`h-5 w-5 shrink-0 ${isPending ? "animate-pulse" : ""}`} />
                   {item.label}
                 </Link>
               );
@@ -179,7 +191,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
+      <div className="flex min-h-screen min-w-0 max-w-full flex-1 flex-col lg:pl-64">
         {/* Top Header (Mobile + Desktop — Deep Navy Unified) */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-white/10 bg-navy px-4 text-white sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
@@ -337,7 +349,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-8 sm:px-6">
+        <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 pb-8 sm:px-6">
           {children}
         </main>
 
@@ -353,16 +365,21 @@ export function AppShell({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+              activeBase === item.href || activeBase.startsWith(`${item.href}/`);
+            const isPending = pendingHref === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onClick={() => {
+                  if (pathname !== item.href) setPendingHref(item.href);
+                }}
                 className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold transition ${
                   isActive ? "text-electric" : "text-slate-muted hover:text-navy"
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className={`h-5 w-5 ${isPending ? "animate-pulse" : ""}`} />
                 <span>{item.label}</span>
               </Link>
             );

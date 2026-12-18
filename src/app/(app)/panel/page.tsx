@@ -105,7 +105,7 @@ export default async function PanelPage() {
   const firstName = user.fullName.split(" ")[0] || user.fullName;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6 overflow-x-clip">
       {/* Pending Plate Change Alerts */}
       {primaryVehicle &&
         ownerPlate &&
