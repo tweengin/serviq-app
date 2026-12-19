@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
+import { LEGAL_CONFIG } from "@/config/legal";
 
 interface SiteFooterProps {
   withBottomNavPadding?: boolean;
@@ -52,9 +53,11 @@ export function SiteFooter({
         </div>
 
         <p className="border-t border-slate-100 pt-4 text-xs font-medium leading-relaxed text-slate-muted">
-          SERVIQ — Akıllı Servis, Güvenli Yolculuk | İşletmeci / Veri
-          Sorumlusu: ..... | Vergi Dairesi / No: ..... | Adres: ..... |
-          İletişim: .....
+          {LEGAL_CONFIG.brandName} — {LEGAL_CONFIG.brandTagline} | İşletmeci /
+          Veri Sorumlusu: {LEGAL_CONFIG.companyName} | Vergi Dairesi / No:{" "}
+          {LEGAL_CONFIG.taxOffice} / {LEGAL_CONFIG.taxNumber} | MERSİS:{" "}
+          {LEGAL_CONFIG.mersisNo} | Adres: {LEGAL_CONFIG.address} | İletişim:{" "}
+          {LEGAL_CONFIG.email} | Sürüm: {LEGAL_CONFIG.documentVersion}
         </p>
       </div>
     </footer>

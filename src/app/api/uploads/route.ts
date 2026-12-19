@@ -1,20 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import {
+  detectImageMagicBytes,
+  MAX_EVIDENCE_FILE_BYTES,
+} from "@/lib/image-magic";
 import { prisma } from "@/lib/prisma";
-
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME: Record<string, { ext: string; canonicalMime: string }> = {
-  "image/webp": { ext: "webp", canonicalMime: "image/webp" },
-  "image/jpeg": { ext: "jpg", canonicalMime: "image/jpeg" },
-  "image/jpg": { ext: "jpg", canonicalMime: "image/jpeg" },
-  "image/png": { ext: "png", canonicalMime: "image/png" },
-};
+import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(request, {
+    bucket: "uploads:post",
+    limit: 20,
+    windowMs: 60_000,
+    userId: user.id,
+  });
+  if (!rl.allowed) {
+    return createRateLimitResponse(rl);
   }
 
   try {
@@ -36,16 +43,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const mimeKey = (file.type || "").toLowerCase();
-    const allowed = ALLOWED_MIME[mimeKey];
-    if (!allowed) {
-      return NextResponse.json(
-        { error: "Yalnızca WebP, JPEG veya PNG görseller yüklenebilir." },
-        { status: 400 }
-      );
-    }
-
-    if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+    if (file.size <= 0 || file.size > MAX_EVIDENCE_FILE_BYTES) {
       return NextResponse.json(
         { error: "Dosya boyutu 5 MB sınırını aşmamalıdır." },
         { status: 400 }
@@ -53,13 +51,32 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const filename = `${randomUUID()}.${allowed.ext}`;
+    if (buffer.length <= 0 || buffer.length > MAX_EVIDENCE_FILE_BYTES) {
+      return NextResponse.json(
+        { error: "Dosya boyutu 5 MB sınırını aşmamalıdır." },
+        { status: 400 }
+      );
+    }
+
+    // Strict server-side magic-byte signature validation (never trust client Content-Type)
+    const detected = detectImageMagicBytes(buffer);
+    if (!detected) {
+      return NextResponse.json(
+        {
+          error:
+            "Dosya içeriği geçerli bir JPEG, PNG veya WebP görüntüsü değil.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const filename = `${randomUUID()}.${detected.ext}`;
 
     await prisma.evidenceFile.create({
       data: {
         kind,
         filename,
-        mimeType: allowed.canonicalMime,
+        mimeType: detected.canonicalMime,
         sizeBytes: buffer.length,
         data: buffer,
         uploadedById: user.id,
@@ -70,6 +87,7 @@ export async function POST(request: Request) {
       ok: true,
       url: `/api/uploads/${kind}/${filename}`,
       sizeBytes: buffer.length,
+      mimeType: detected.canonicalMime,
     });
   } catch (error) {
     console.error("upload error:", error);

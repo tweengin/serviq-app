@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPageShell } from "@/components/legal/LegalPageShell";
+import { LEGAL_CONFIG } from "@/config/legal";
 
 export const metadata: Metadata = {
   title: "Ücretlendirme ve Abonelik Koşulları",
@@ -28,7 +29,7 @@ export default function UcretlendirmePage() {
         bedelleri servis panelinde önceden ilan edilir. Servis yöneticisinin
         açık satın alma onayı olmadan hiçbir karttan otomatik tahsilat
         yapılmaz; onay verilmediği takdirde hesap ücretsiz Basic paket
-        haklarıyla devam eder.
+        haklarıyla devam eder. (Sürüm: {LEGAL_CONFIG.documentVersion})
       </p>
     </LegalPageShell>
   );

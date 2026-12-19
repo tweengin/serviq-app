@@ -87,6 +87,7 @@ export function EmailAuthForm({
   const [acceptedServiceTerms, setAcceptedServiceTerms] = useState(false);
   const [acceptedOwnerTerms, setAcceptedOwnerTerms] = useState(false);
   const [ownerOptionalConsent, setOwnerOptionalConsent] = useState(false);
+  const [ownerMarketingOptIn, setOwnerMarketingOptIn] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +178,7 @@ export function EmailAuthForm({
               phone: regPhone,
               acceptedTerms: true,
               optionalConsent: ownerOptionalConsent,
+              marketingOptIn: ownerMarketingOptIn,
               claimToken,
             };
 
@@ -684,13 +686,30 @@ export function EmailAuthForm({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-digital-green"
                 />
                 <span>
+                  <strong>Hizmet ve Geri Çağırma Bildirimleri + Ortak Havuz:</strong>{" "}
                   Aracımın teknik bakım geçmişinin (adım, telefonum, plaka ve
-                  şase numaram gizli tutularak) yalnızca servis okutması
-                  sırasında görüntülenmesine ve yalnızca aracıma işlem yapmış
-                  servisin yaklaşan periyodik bakım hatırlatmaları için benimle
-                  iletişim kurmasına izin veriyorum.{" "}
+                  şase numaram gizli tutularak) yalnızca serviste görüntülenmesine
+                  ve işlem yapmış servisin bakım bitti, hatırlatma veya geri
+                  çağırma bildirimleri göndermesine izin veriyorum.{" "}
                   <span className="rounded bg-cloud px-1.5 py-0.5 text-[10px] font-bold text-slate-muted">
                     İsteğe Bağlı
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs font-medium leading-relaxed text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={ownerMarketingOptIn}
+                  onChange={(e) => setOwnerMarketingOptIn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-electric"
+                />
+                <span>
+                  <strong>Kampanya ve Ticari İleti İzni (İYS):</strong> İndirim
+                  kuponları, sezonluk fırsatlar ve tanıtım amaçlı ticari
+                  elektronik iletiler almayı kabul ediyorum.{" "}
+                  <span className="rounded bg-cloud px-1.5 py-0.5 text-[10px] font-bold text-slate-muted">
+                    İsteğe Bağlı • Varsayılan Kapalı
                   </span>
                 </span>
               </label>

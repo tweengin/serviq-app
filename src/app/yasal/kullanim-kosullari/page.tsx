@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPageShell } from "@/components/legal/LegalPageShell";
+import { LEGAL_CONFIG } from "@/config/legal";
 
 export const metadata: Metadata = {
   title: "Kullanım Koşulları",
@@ -12,7 +13,7 @@ export default function KullanimKosullariPage() {
       activeHref="/yasal/kullanim-kosullari"
     >
       <p>
-        <strong>1. Hizmetin Kapsamı:</strong> SERVIQ, araç sahipleri ile oto
+        <strong>1. Hizmetin Kapsamı:</strong> {LEGAL_CONFIG.brandName}, araç sahipleri ile oto
         servisler arasında dijital teknik bakım hafızası sunan bir yazılım
         platformudur; servislerin yaptığı mekanik işlemlerin kalitesinden veya
         garanti koşullarından ilgili servis işletmesi sorumludur.
@@ -28,7 +29,7 @@ export default function KullanimKosullariPage() {
       <p>
         <strong>3. Pilot/Test Aşaması:</strong> Platform şu anda pilot test
         aşamasındadır. Test sürecinde kesintiler yaşanabilir veya test verileri
-        güncellenebilir.
+        güncellenebilir. (Sürüm: {LEGAL_CONFIG.documentVersion})
       </p>
     </LegalPageShell>
   );

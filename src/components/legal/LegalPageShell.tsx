@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { LEGAL_CONFIG } from "@/config/legal";
 
 interface LegalPageShellProps {
   title: string;
@@ -59,9 +60,14 @@ export function LegalPageShell({
         </div>
 
         <article className="serviq-card space-y-5 rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-extrabold text-navy">
-            <ShieldCheck className="h-4 w-4 text-digital-green" />
-            Resmi Bilgilendirme
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-extrabold text-navy">
+              <ShieldCheck className="h-4 w-4 text-digital-green" />
+              Resmi Bilgilendirme
+            </div>
+            <span className="rounded-full border border-slate-200 bg-cloud px-3 py-1 font-mono text-[11px] font-bold text-slate-muted">
+              Belge Sürümü: {LEGAL_CONFIG.documentVersion}
+            </span>
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-navy sm:text-3xl">
             {title}

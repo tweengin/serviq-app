@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { RecordSource, UserRole, WorkOrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser, hashSessionToken } from "@/lib/auth";
+import { computeEvidenceExpiresAt } from "@/lib/legal-consent";
 import {
   formatTrMobileInput,
   isValidTrMobilePhone,
@@ -187,6 +188,7 @@ export async function POST(request: Request) {
           kmWarning: isLowerKm,
           approvalTokenHash,
           approvalExpiresAt,
+          evidenceExpiresAt: computeEvidenceExpiresAt(now),
           nextServiceKm: data.nextServiceKm ?? null,
           nextServiceDate:
             parsedNextDate && !Number.isNaN(parsedNextDate.getTime())
@@ -195,6 +197,16 @@ export async function POST(request: Request) {
           performedAt: now,
         },
       });
+
+      const odoMatch = /^\/api\/uploads\/odometer\/([^/?#]+)$/.exec(
+        data.odometerPhotoUrl
+      );
+      if (odoMatch?.[1]) {
+        await tx.evidenceFile.updateMany({
+          where: { kind: "odometer", filename: odoMatch[1] },
+          data: { expiresAt: computeEvidenceExpiresAt(now) },
+        });
+      }
 
       if (data.kmAtService > session.vehicle.currentKm) {
         await tx.vehicle.update({

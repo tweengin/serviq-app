@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { RecordSource, UserRole } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { computeEvidenceExpiresAt } from "@/lib/legal-consent";
 import { prisma } from "@/lib/prisma";
 
 const ownerDeclarationSchema = z.object({
@@ -101,6 +102,8 @@ export async function POST(request: Request) {
         })
       : null;
 
+    const evidenceExpiresAt = computeEvidenceExpiresAt(validPerformedAt);
+
     const created = await prisma.$transaction(async (tx) => {
       const rec = await tx.maintenanceRecord.create({
         data: {
@@ -116,9 +119,23 @@ export async function POST(request: Request) {
           odometerPhotoUrl: data.odometerPhotoUrl,
           invoicePhotoUrl: data.invoicePhotoUrl,
           kmWarning: isLowerKm,
+          evidenceExpiresAt,
           performedAt: validPerformedAt,
         },
       });
+
+      for (const [kind, url] of [
+        ["odometer", data.odometerPhotoUrl],
+        ["invoice", data.invoicePhotoUrl],
+      ] as const) {
+        const match = new RegExp(`^/api/uploads/${kind}/([^/?#]+)$`).exec(url);
+        if (match?.[1]) {
+          await tx.evidenceFile.updateMany({
+            where: { kind, filename: match[1] },
+            data: { expiresAt: evidenceExpiresAt },
+          });
+        }
+      }
 
       if (data.kmAtService > vehicle.currentKm) {
         await tx.vehicle.update({

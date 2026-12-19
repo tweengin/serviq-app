@@ -4,12 +4,22 @@ import { prisma } from "@/lib/prisma";
 import { normalizeTrPhone } from "@/lib/phone";
 import { isValidTrMobilePhone } from "@/lib/format-validation";
 import { generateOtpCode, hashOtp, OTP_TTL_MINUTES } from "@/lib/auth";
+import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
 const requestOtpSchema = z.object({
   phone: z.string().min(10, "Geçerli bir cep telefonu numarası giriniz."),
 });
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit(request, {
+    bucket: "auth:request-otp",
+    limit: 5,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return createRateLimitResponse(rl);
+  }
+
   if (process.env.ENABLE_PHONE_OTP !== "true") {
     return NextResponse.json(
       {

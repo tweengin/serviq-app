@@ -36,9 +36,16 @@ export default async function AraclarimPage({
       where: { ownerId: user.id },
       include: {
         consents: {
-          where: { scope: ConsentScope.SERVICE_HISTORY_READ },
+          where: {
+            scope: {
+              in: [
+                ConsentScope.SERVICE_HISTORY_READ,
+                ConsentScope.RECALL_CONTACT,
+                ConsentScope.MARKETING_OPT_IN,
+              ],
+            },
+          },
           orderBy: { grantedAt: "desc" },
-          take: 1,
         },
         plateChangeProposals: {
           where: { status: PlateChangeStatus.PENDING },
@@ -104,7 +111,19 @@ export default async function AraclarimPage({
             const nextServiceKm =
               v.maintenanceRecords.find((r) => r.nextServiceKm !== null)
                 ?.nextServiceKm ?? null;
-            const consentEnabled = v.consents[0]?.status === ConsentStatus.ACTIVE;
+            const poolConsent = v.consents.find(
+              (c) => c.scope === ConsentScope.SERVICE_HISTORY_READ
+            );
+            const recallConsent = v.consents.find(
+              (c) => c.scope === ConsentScope.RECALL_CONTACT
+            );
+            const marketingConsent = v.consents.find(
+              (c) => c.scope === ConsentScope.MARKETING_OPT_IN
+            );
+            const consentEnabled = poolConsent?.status === ConsentStatus.ACTIVE;
+            const recallEnabled = recallConsent?.status === ConsentStatus.ACTIVE;
+            const marketingEnabled =
+              marketingConsent?.status === ConsentStatus.ACTIVE;
 
             return (
               <section key={v.id} className="space-y-4">
@@ -140,6 +159,8 @@ export default async function AraclarimPage({
                 <ConsentToggleCard
                   vehicleId={v.id}
                   initialEnabled={consentEnabled}
+                  initialRecallEnabled={recallEnabled}
+                  initialMarketingEnabled={marketingEnabled}
                 />
 
                 <OwnerDeclarationForm

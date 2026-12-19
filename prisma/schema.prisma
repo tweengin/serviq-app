@@ -41,8 +41,18 @@ enum RecordSource {
 enum ConsentScope {
   SERVICE_HISTORY_READ
   RECALL_CONTACT
+  MARKETING_OPT_IN
   INSURANCE_SHARE
   PROSPECTIVE_BUYER_LINK
+}
+
+enum LegalConsentType {
+  KVKK_ACK
+  TERMS_ACK
+  PRICING_ACK
+  POOL_SHARING
+  RECALL_CONTACT
+  MARKETING_OPT_IN
 }
 
 enum ConsentStatus {
@@ -91,8 +101,9 @@ model User {
   sessions       AuthSession[]
   oauthAccounts  OAuthAccount[]
   reviews        ServiceReview[]
-  auditLogs      AuditLog[]
-  sentMessages   ServiceMessage[]
+  auditLogs        AuditLog[]
+  sentMessages     ServiceMessage[]
+  legalConsentLogs LegalConsentLog[]
 }
 
 model ServiceCenter {
@@ -215,11 +226,14 @@ model MaintenanceRecord {
   approvalExpiresAt  DateTime?
   nextServiceKm      Int?
   nextServiceDate    DateTime?
+  evidenceExpiresAt  DateTime?
+  archivedAt         DateTime?
   performedAt        DateTime             @default(now())
   createdAt          DateTime             @default(now())
   recallRequests     RecallRequest[]
 
   @@index([vehicleId, performedAt])
+  @@index([evidenceExpiresAt])
 }
 
 model InsuranceCompany {
@@ -439,16 +453,34 @@ model ServiceMessage {
 }
 
 model EvidenceFile {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   kind         String
-  filename     String   @unique
+  filename     String    @unique
   mimeType     String
   sizeBytes    Int
   data         Bytes
   uploadedById String?
-  createdAt    DateTime @default(now())
+  expiresAt    DateTime?
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
 
   @@index([kind, filename])
+  @@index([expiresAt])
+}
+
+model LegalConsentLog {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consentType     LegalConsentType
+  documentVersion String
+  granted         Boolean
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime         @default(now())
+  revokedAt       DateTime?
+
+  @@index([userId, consentType, createdAt])
 }
 
 enum AnnouncementAudience {

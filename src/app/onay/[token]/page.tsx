@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ConsentScope, ConsentStatus } from "@prisma/client";
+import { ConsentScope, ConsentStatus, UserRole } from "@prisma/client";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { getCurrentUser, hashSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -40,6 +40,7 @@ export default async function CustomerApprovalPage({
                     in: [
                       ConsentScope.SERVICE_HISTORY_READ,
                       ConsentScope.RECALL_CONTACT,
+                      ConsentScope.MARKETING_OPT_IN,
                     ],
                   },
                 },
@@ -59,6 +60,21 @@ export default async function CustomerApprovalPage({
       c.scope === ConsentScope.RECALL_CONTACT &&
       c.serviceCenterId === record.serviceCenterId
   );
+  const marketingConsent = record?.vehicle.consents.find(
+    (c) =>
+      c.scope === ConsentScope.MARKETING_OPT_IN &&
+      c.serviceCenterId === record.serviceCenterId
+  );
+  const isUnclaimed = record ? record.vehicle.ownerId === null : false;
+  const canManageConsents = record
+    ? isUnclaimed
+      ? Boolean(currentUser && currentUser.role !== UserRole.SERVICE_ADMIN)
+      : Boolean(
+          currentUser &&
+            (currentUser.id === record.vehicle.ownerId ||
+              currentUser.role === UserRole.PLATFORM_ADMIN)
+        )
+    : false;
 
   return (
     <div className="flex min-h-screen flex-col bg-cloud text-navy">
@@ -111,16 +127,19 @@ export default async function CustomerApprovalPage({
               categoryGroups: parseCategoryGroups(record.categoryItemsJson),
               kmAtService: record.kmAtService,
               kmWarning: record.kmWarning,
-              odometerPhotoUrl: record.odometerPhotoUrl,
+              odometerPhotoUrl: canManageConsents ? record.odometerPhotoUrl : null,
               performedAt: record.performedAt.toISOString(),
               nextServiceKm: record.nextServiceKm,
               nextServiceDate: record.nextServiceDate?.toISOString() ?? null,
-              isUnclaimed: record.vehicle.ownerId === null,
+              isUnclaimed,
               isLoggedIn: Boolean(currentUser),
+              canManageConsents,
               shareHistoryConsent:
                 historyConsent?.status === ConsentStatus.ACTIVE,
               recallContactConsent:
                 recallConsent?.status === ConsentStatus.ACTIVE,
+              marketingOptInConsent:
+                marketingConsent?.status === ConsentStatus.ACTIVE,
             }}
           />
         )}

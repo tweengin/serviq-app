@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { ProApprovalStatus, ServiceTier, UserRole } from "@prisma/client";
+import {
+  LegalConsentType,
+  ProApprovalStatus,
+  ServiceTier,
+  UserRole,
+} from "@prisma/client";
 import { z } from "zod";
 import {
   createAuthSession,
@@ -7,6 +12,10 @@ import {
   PRO_TRIAL_DAYS,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import {
+  extractRequestMeta,
+  recordLegalConsentsBatch,
+} from "@/lib/legal-consent";
 import { hashPassword, normalizeEmail } from "@/lib/password-core";
 import { normalizeTrPhone } from "@/lib/phone";
 import {
@@ -15,6 +24,7 @@ import {
 } from "@/lib/format-validation";
 import { canonicalizeTrLocation } from "@/data/tr-locations";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 
 const baseFields = {
@@ -42,6 +52,7 @@ const baseFields = {
       message: "Devam etmek için yasal onay kutusunu işaretlemelisiniz.",
     }),
   optionalConsent: z.boolean().optional().default(false),
+  marketingOptIn: z.boolean().optional().default(false),
   claimToken: z.string().trim().optional(),
 };
 
@@ -65,6 +76,15 @@ const registerSchema = z.discriminatedUnion("role", [
 ]);
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit(request, {
+    bucket: "auth:register",
+    limit: 6,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return createRateLimitResponse(rl);
+  }
+
   try {
     const body = await request.json();
     const parsed = registerSchema.safeParse(body);
@@ -137,6 +157,7 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = hashPassword(data.password);
+    const reqMeta = extractRequestMeta(request);
 
     const createdUser = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -168,6 +189,39 @@ export async function POST(request: Request) {
             isVerified: false,
           },
         });
+
+        await recordLegalConsentsBatch(tx, {
+          userId: user.id,
+          ipAddress: reqMeta.ipAddress,
+          userAgent: reqMeta.userAgent,
+          entries: [
+            { consentType: LegalConsentType.KVKK_ACK, granted: true },
+            { consentType: LegalConsentType.TERMS_ACK, granted: true },
+            { consentType: LegalConsentType.PRICING_ACK, granted: true },
+          ],
+        });
+      } else {
+        await recordLegalConsentsBatch(tx, {
+          userId: user.id,
+          ipAddress: reqMeta.ipAddress,
+          userAgent: reqMeta.userAgent,
+          entries: [
+            { consentType: LegalConsentType.KVKK_ACK, granted: true },
+            { consentType: LegalConsentType.TERMS_ACK, granted: true },
+            {
+              consentType: LegalConsentType.POOL_SHARING,
+              granted: data.optionalConsent,
+            },
+            {
+              consentType: LegalConsentType.RECALL_CONTACT,
+              granted: data.optionalConsent,
+            },
+            {
+              consentType: LegalConsentType.MARKETING_OPT_IN,
+              granted: data.marketingOptIn,
+            },
+          ],
+        });
       }
 
       return user;
@@ -183,6 +237,7 @@ export async function POST(request: Request) {
         role: createdUser.role,
         acceptedTerms: true,
         optionalConsent: data.optionalConsent,
+        marketingOptIn: data.marketingOptIn,
       },
     });
 

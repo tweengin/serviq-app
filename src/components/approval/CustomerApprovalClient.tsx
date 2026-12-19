@@ -9,6 +9,7 @@ import {
   BellRing,
   CarFront,
   CheckCircle2,
+  Megaphone,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
@@ -27,14 +28,16 @@ interface ApprovalDetails {
   categoryGroups: MaintenanceCategoryGroup[];
   kmAtService: number;
   kmWarning: boolean;
-  odometerPhotoUrl: string;
+  odometerPhotoUrl: string | null;
   performedAt: string;
   nextServiceKm: number | null;
   nextServiceDate: string | null;
   isUnclaimed: boolean;
   isLoggedIn: boolean;
+  canManageConsents: boolean;
   shareHistoryConsent: boolean;
   recallContactConsent: boolean;
+  marketingOptInConsent: boolean;
 }
 
 export function CustomerApprovalClient({
@@ -48,11 +51,18 @@ export function CustomerApprovalClient({
   const [isUnclaimed, setIsUnclaimed] = useState(initial.isUnclaimed);
   const [shareHistory, setShareHistory] = useState(initial.shareHistoryConsent);
   const [recallContact, setRecallContact] = useState(initial.recallContactConsent);
+  const [marketingOptIn, setMarketingOptIn] = useState(
+    initial.marketingOptInConsent
+  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function saveConsents(nextHistory: boolean, nextRecall: boolean) {
+  async function saveConsents(
+    nextHistory: boolean,
+    nextRecall: boolean,
+    nextMarketing: boolean
+  ) {
     setSaving(true);
     setError(null);
     setSavedNotice(null);
@@ -64,6 +74,7 @@ export function CustomerApprovalClient({
         body: JSON.stringify({
           shareHistory: nextHistory,
           recallContact: nextRecall,
+          marketingOptIn: nextMarketing,
         }),
       });
       const data = await res.json();
@@ -76,6 +87,7 @@ export function CustomerApprovalClient({
       }
       setShareHistory(nextHistory);
       setRecallContact(nextRecall);
+      setMarketingOptIn(nextMarketing);
       setSavedNotice(
         data.claimed
           ? "Aracınız hesabınıza bağlandı ve tüm bakım kayıtları aktarıldı!"
@@ -115,7 +127,7 @@ export function CustomerApprovalClient({
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => saveConsents(true, true)}
+                onClick={() => saveConsents(true, true, marketingOptIn)}
                 className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-5 text-xs font-extrabold text-white shadow-sm transition hover:brightness-95"
               >
                 <CheckCircle2 className="h-4 w-4" />
@@ -209,18 +221,35 @@ export function CustomerApprovalClient({
           )}
         </div>
 
-        {/* Odometer Photo Proof */}
+        {/* Odometer Photo Proof (Auth-gated to verified owner/admin) */}
         <div className="mt-4">
           <p className="text-xs font-bold text-slate-muted">
             KM Kadranı Fotoğraf Kanıtı
           </p>
-          <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-cloud">
-            <img
-              src={initial.odometerPhotoUrl}
-              alt="KM Kadranı Kanıtı"
-              className="max-h-60 w-full object-contain"
-            />
-          </div>
+          {initial.canManageConsents && initial.odometerPhotoUrl ? (
+            <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-cloud">
+              <img
+                src={initial.odometerPhotoUrl}
+                alt="KM Kadranı Kanıtı"
+                className="max-h-60 w-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-cloud px-4 py-3 text-xs text-slate-muted">
+              <span className="font-semibold">
+                Kadran fotoğrafı KVKK güvenliği gereği yalnızca araç sahibi
+                giriş yaptığında görüntülenir.
+              </span>
+              {!initial.isLoggedIn && (
+                <Link
+                  href={`/giris?claimToken=${encodeURIComponent(token)}`}
+                  className="font-extrabold text-electric underline"
+                >
+                  Giriş Yap →
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -229,6 +258,22 @@ export function CustomerApprovalClient({
         <h2 className="text-base font-extrabold text-navy">
           Tek Tıkla Paylaşım ve Bakım Hatırlatma İzinleri
         </h2>
+
+        {!isUnclaimed && !initial.canManageConsents && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs text-navy">
+            <span className="font-bold">
+              İzin tercihlerini değiştirmek için bu aracın sahibi olarak giriş
+              yapmalısınız.
+            </span>
+            <Link
+              href="/giris"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-extrabold text-white"
+            >
+              Araç Sahibi Girişi
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
 
         {savedNotice && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-digital-green/30 bg-digital-green/10 px-4 py-2.5 text-xs font-bold text-navy">
@@ -248,8 +293,10 @@ export function CustomerApprovalClient({
 
         <button
           type="button"
-          disabled={saving}
-          onClick={() => saveConsents(!shareHistory, recallContact)}
+          disabled={saving || (!isUnclaimed && !initial.canManageConsents)}
+          onClick={() =>
+            saveConsents(!shareHistory, recallContact, marketingOptIn)
+          }
           className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
             shareHistory
               ? "border-digital-green bg-digital-green/10"
@@ -284,8 +331,10 @@ export function CustomerApprovalClient({
 
         <button
           type="button"
-          disabled={saving}
-          onClick={() => saveConsents(shareHistory, !recallContact)}
+          disabled={saving || (!isUnclaimed && !initial.canManageConsents)}
+          onClick={() =>
+            saveConsents(shareHistory, !recallContact, marketingOptIn)
+          }
           className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
             recallContact
               ? "border-electric bg-electric/10"
@@ -300,11 +349,11 @@ export function CustomerApprovalClient({
             />
             <div>
               <p className="text-sm font-extrabold text-navy">
-                Periyodik Bakım Hatırlatma İzni
+                Hizmet ve Geri Çağırma Bildirimleri
               </p>
               <p className="text-xs font-medium text-slate-muted">
-                {initial.serviceName} yaklaşan periyodik bakım zamanınız için
-                size hatırlatma gönderebilsin.
+                {initial.serviceName} bakım bitti, hatırlatma ve eksik işlem
+                bildirimleri gönderebilsin.
               </p>
             </div>
           </div>
@@ -316,6 +365,44 @@ export function CustomerApprovalClient({
             }`}
           >
             {recallContact ? "Açık" : "Kapalı"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={saving || (!isUnclaimed && !initial.canManageConsents)}
+          onClick={() =>
+            saveConsents(shareHistory, recallContact, !marketingOptIn)
+          }
+          className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+            marketingOptIn
+              ? "border-amber-warn bg-amber-warn/10"
+              : "border-slate-200 bg-cloud"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <Megaphone
+              className={`h-5 w-5 shrink-0 ${
+                marketingOptIn ? "text-amber-warn" : "text-slate-muted"
+              }`}
+            />
+            <div>
+              <p className="text-sm font-extrabold text-navy">
+                Kampanya ve Ticari İleti İzni (İYS)
+              </p>
+              <p className="text-xs font-medium text-slate-muted">
+                İndirim kuponu, fırsat ve tanıtım iletileri (varsayılan kapalı).
+              </p>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${
+              marketingOptIn
+                ? "bg-amber-warn text-white"
+                : "bg-slate-200 text-navy"
+            }`}
+          >
+            {marketingOptIn ? "Açık" : "Kapalı"}
           </span>
         </button>
       </section>

@@ -4,6 +4,7 @@ import { createAuthSession, getHomePathForRole } from "@/lib/auth";
 import { EMAIL_STRICT_REGEX } from "@/lib/format-validation";
 import { normalizeEmail, verifyPassword } from "@/lib/password-core";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 import { claimVehicleByApprovalToken } from "@/lib/vehicle-claim";
 
 const loginSchema = z.object({
@@ -17,6 +18,15 @@ const loginSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit(request, {
+    bucket: "auth:login",
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return createRateLimitResponse(rl);
+  }
+
   try {
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);
