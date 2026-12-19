@@ -166,7 +166,7 @@ export function ServiceWorkOrderTerminal({
       } else {
         setBanner({
           type: "info",
-          text: "Geçici Sıfır Bilgi iş emri oturumu açıldı. Ham şase ve plaka ekranda gösterilmez.",
+          text: "Geçici iş emri oturumu açıldı. Ham şase ve plaka ekranda gösterilmez.",
         });
       }
 
@@ -779,7 +779,7 @@ export function ServiceWorkOrderTerminal({
                   year={s.vehicle.year}
                   bodyType={s.vehicle.bodyType}
                   currentKm={s.vehicle.currentKm}
-                  zeroKnowledgeBadge="Sıfır Bilgi • Şase/Plaka Gizli"
+                  zeroKnowledgeBadge="Plaka ve Şase Gizli Oturum"
                   nextServiceKm={s.vehicle.nextServiceKm}
                   verifiedLabel="Serviste Doğrulandı"
                 />

@@ -40,6 +40,17 @@
     touch-action: manipulation;
   }
 
+  a:focus-visible,
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #2457E6;
+    outline-offset: 2px;
+  }
+
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea {
     -webkit-appearance: none;
@@ -159,7 +170,14 @@
     background-image: none;
   }
   .serviq-star-bottom,
-  .serviq-star-top {
-    animation: none;
+  .serviq-star-top,
+  .serviq-progress-bar {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

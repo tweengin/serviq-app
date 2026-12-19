@@ -314,7 +314,7 @@ export function CustomerApprovalClient({
                 Ortak Havuz Geçmiş Paylaşım İzni
               </p>
               <p className="text-xs font-medium text-slate-muted">
-                Yetkili Pro servisler araç servisteyken bakım geçmişini görsün.
+                Üye PRO servisler araç servisteyken bakım geçmişini görsün.
               </p>
             </div>
           </div>

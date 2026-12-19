@@ -884,7 +884,7 @@ export function CameraOcrScanner({
 
         <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
           <ShieldCheck className="h-4 w-4 text-digital-green" />
-          Sıfır Bilgi • Cihaz İçi
+          Plaka ve Şase Gizli • Cihaz İçi
         </span>
       </div>
 
@@ -1320,7 +1320,7 @@ export function CameraOcrScanner({
           <ScanLine className="h-4 w-4" />
           {submitting
             ? "Geçici İş Emri Açılıyor..."
-            : "Sıfır Bilgi İş Emri Oturumu Aç"}
+            : "Gizli İş Emri Oturumu Aç"}
         </button>
 
         {showDevHint && (

@@ -584,7 +584,7 @@ export function ServiceDirectoryClient({
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-navy">
-            PRO Yetkili SERVIQ Üyeleri ({data.proServices.length})
+            Doğrulanmış SERVIQ PRO Üyeleri ({data.proServices.length})
           </h2>
           <span className="inline-flex items-center gap-1 text-xs font-bold text-electric">
             <ShieldCheck className="h-4 w-4" />

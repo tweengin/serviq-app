@@ -90,11 +90,11 @@ export default function KvkkPage() {
 
       <section className="space-y-2">
         <h2 className="text-base font-extrabold text-navy">
-          4. Alıcı Grupları ve Veri Paylaşımı (Sıfır Bilgi İlkesi)
+          4. Alıcı Grupları ve Veri Paylaşımı (Gizlilik Odaklı Mimari)
         </h2>
         <div className="rounded-2xl border border-electric/25 bg-electric/5 p-4 text-navy">
           <p>
-            <strong>Zero-Knowledge (Sıfır Bilgi) Güvencesi:</strong> Plaka ve
+            <strong>Gizlilik Odaklı Mimari (Plaka ve Şase Gizli):</strong> Plaka ve
             şase numaranız veritabanında <span className="font-mono">AES-256-GCM</span>{" "}
             ile şifrelenerek saklanır. Ortak servis havuzunda adınız,
             telefonunuz, plaka ve şase numaranız diğer servislere asla

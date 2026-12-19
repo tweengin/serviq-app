@@ -10,6 +10,8 @@ import {
   ChevronRight,
   MapPin,
   Navigation,
+  Pause,
+  Play,
   ShieldCheck,
   Sparkles,
   Wrench,
@@ -47,7 +49,7 @@ const SLIDES: ShowcaseSlide[] = [
     imageAlt: "SERVIQ Doğrulanmış Dijital Araç Kartı",
     title: "Volkswagen Golf",
     subtitle: "34 *** 26",
-    rightChip: "%100 Kanıtlı",
+    rightChip: "Fotoğraf Kanıtlı",
     highlightIcon: "calendar",
     highlightTone: "amber",
     highlightLabel: "Sonraki Bakım",
@@ -55,8 +57,8 @@ const SLIDES: ShowcaseSlide[] = [
     highlightPill: "5.800 km",
     miniLeftTitle: "Yağ & Filtre",
     miniLeftSub: "✓ Kadran Kanıtlı",
-    miniRightTitle: "Sıfır Bilgi",
-    miniRightSub: "✓ AES-256 Gizli",
+    miniRightTitle: "Plaka & Şase Gizli",
+    miniRightSub: "✓ AES-256 Şifreli",
   },
   {
     id: "smart-reminder",
@@ -84,8 +86,8 @@ const SLIDES: ShowcaseSlide[] = [
     topRightBadge: "Kota Korumalı",
     topRightTone: "navy",
     imageSrc: "/showcase/infographic-3-map.jpg",
-    imageAlt: "Yakınımdaki PRO Servisler ve Rota",
-    title: "Yetkili & Özel Servis Ağı",
+    imageAlt: "Yakınımdaki Üye PRO Servisler ve Rota",
+    title: "Doğrulanmış Üye Servis Ağı",
     subtitle: "PRO • Basic • Konumuma Göre Ara",
     rightChip: "81 İl",
     highlightIcon: "map",
@@ -103,10 +105,22 @@ const SLIDES: ShowcaseSlide[] = [
 export function HeroShowcaseSlider() {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [paused, setPaused] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
   const slide = SLIDES[index];
+  const effectivePaused = userPaused || hoverPaused || reducedMotion;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   function goTo(nextIndex: number) {
     const normalized = (nextIndex + SLIDES.length) % SLIDES.length;
@@ -120,17 +134,17 @@ export function HeroShowcaseSlider() {
   }
 
   useEffect(() => {
-    if (paused) return;
+    if (effectivePaused) return;
     const timer = window.setInterval(() => {
       setDirection(1);
       setIndex((prev) => (prev + 1) % SLIDES.length);
     }, 5500);
     return () => window.clearInterval(timer);
-  }, [paused]);
+  }, [effectivePaused]);
 
   function handleTouchStart(e: React.TouchEvent) {
     touchStartX.current = e.touches[0]?.clientX ?? null;
-    setPaused(true);
+    setHoverPaused(true);
   }
 
   function handleTouchEnd(e: React.TouchEvent) {
@@ -143,7 +157,7 @@ export function HeroShowcaseSlider() {
         step(diff > 0 ? 1 : -1);
       }
     }
-    setPaused(false);
+    setHoverPaused(false);
   }
 
   const badgeToneClass =
@@ -169,8 +183,8 @@ export function HeroShowcaseSlider() {
 
   return (
     <div
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       className="serviq-card relative overflow-hidden rounded-[2rem] border border-slate-200/90 bg-white select-none"
@@ -224,10 +238,10 @@ export function HeroShowcaseSlider() {
             <motion.div
               key={slide.id}
               custom={direction}
-              initial={{ opacity: 0, x: direction > 0 ? 32 : -32, scale: 0.98 }}
+              initial={reducedMotion ? false : { opacity: 0, x: direction > 0 ? 32 : -32, scale: 0.98 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: direction > 0 ? -32 : 32, scale: 0.98 }}
-              transition={{ duration: 0.28, ease: "easeOut" }}
+              exit={reducedMotion ? { opacity: 1 } : { opacity: 0, x: direction > 0 ? -32 : 32, scale: 0.98 }}
+              transition={{ duration: reducedMotion ? 0 : 0.28, ease: "easeOut" }}
               className="flex h-full w-full items-center justify-center"
             >
               <img
@@ -329,8 +343,8 @@ export function HeroShowcaseSlider() {
           </motion.div>
         </AnimatePresence>
 
-        {/* Bottom Interactive Dots & Mobile Nav */}
-        <div className="flex items-center justify-between pt-1">
+        {/* Bottom Interactive Dots, Pause/Play & Mobile Nav */}
+        <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-2" role="tablist" aria-label="Vitrin slaytları">
             {SLIDES.map((s, idx) => {
               const active = idx === index;
@@ -342,7 +356,7 @@ export function HeroShowcaseSlider() {
                   aria-selected={active}
                   aria-label={s.title}
                   onClick={() => goTo(idx)}
-                  className={`h-2 rounded-full transition-all ${
+                  className={`h-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-[#2457E6] ${
                     active
                       ? "w-8 bg-electric"
                       : "w-2.5 bg-slate-200 hover:bg-slate-300"
@@ -352,23 +366,46 @@ export function HeroShowcaseSlider() {
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:hidden">
-            <button
-              type="button"
-              onClick={() => step(-1)}
-              aria-label="Önceki kart"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-cloud text-navy"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => step(1)}
-              aria-label="Sonraki kart"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-cloud text-navy"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+          <div className="flex items-center gap-1.5">
+            {!reducedMotion && (
+              <button
+                type="button"
+                aria-pressed={userPaused}
+                aria-label={userPaused ? "Vitrini Oynat" : "Vitrini Durdur"}
+                onClick={() => setUserPaused((p) => !p)}
+                className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-cloud px-2.5 text-[11px] font-bold text-navy transition hover:border-electric focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+              >
+                {userPaused ? (
+                  <>
+                    <Play className="h-3.5 w-3.5 text-digital-green" />
+                    <span>Oynat</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="h-3.5 w-3.5 text-electric" />
+                    <span>Durdur</span>
+                  </>
+                )}
+              </button>
+            )}
+            <div className="flex items-center gap-1.5 sm:hidden">
+              <button
+                type="button"
+                onClick={() => step(-1)}
+                aria-label="Önceki kart"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-cloud text-navy focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => step(1)}
+                aria-label="Sonraki kart"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-cloud text-navy focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

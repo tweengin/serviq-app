@@ -15,32 +15,36 @@ export function RotatingText({
   className = "",
 }: RotatingTextProps) {
   const [index, setIndex] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    if (texts.length <= 1) return;
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (texts.length <= 1 || reducedMotion) return;
 
     const timer = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % texts.length);
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [texts, intervalMs]);
+  }, [texts, intervalMs, reducedMotion]);
 
   return (
     <span className={`inline-block min-h-[1.2em] overflow-hidden align-bottom ${className}`}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={texts[index]}
-          initial={{ y: 16, opacity: 0 }}
+          initial={reducedMotion ? false : { y: 16, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -16, opacity: 0 }}
-          transition={{ duration: 0.32, ease: "easeOut" }}
+          exit={reducedMotion ? { opacity: 1 } : { y: -16, opacity: 0 }}
+          transition={{ duration: reducedMotion ? 0 : 0.32, ease: "easeOut" }}
           className="inline-block"
         >
           {texts[index]}

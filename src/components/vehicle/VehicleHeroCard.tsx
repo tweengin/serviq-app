@@ -86,7 +86,7 @@ export function VehicleHeroCard({
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-navy/5 px-2.5 py-0.5 text-xs font-bold text-navy">
                   <Lock className="h-3 w-3 text-electric" />
-                  {zeroKnowledgeBadge ?? "Sıfır Bilgi Oturumu"}
+                  {zeroKnowledgeBadge ?? "Plaka ve Şase Gizli Oturum"}
                 </span>
               )}
               <span>•</span>

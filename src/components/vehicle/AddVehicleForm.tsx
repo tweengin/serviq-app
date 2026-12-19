@@ -427,7 +427,7 @@ export function AddVehicleForm({
             className="h-5 w-5 shrink-0 accent-electric"
           />
           <span className="text-xs font-semibold text-navy">
-            Araç servisteyken yetkili Pro servislerin geçmiş bakım özetini
+            Araç servisteyken üye PRO servislerin geçmiş bakım özetini
             görmesine izin ver.
           </span>
         </label>

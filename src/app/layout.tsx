@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: "%s | SERVIQ",
   },
   description:
-    "Türkiye'nin B2B2C Dijital Araç Geçmişi Ağı. Sıfır bilgi gizlilikle doğrulanmış servis ve bakım geçmişi.",
+    "Türkiye'nin B2B2C Dijital Araç Geçmişi Ağı. Plaka ve şase gizli, gizlilik odaklı mimariyle fotoğraf kanıtlı servis ve bakım geçmişi.",
   applicationName: "SERVIQ",
   appleWebApp: {
     capable: true,

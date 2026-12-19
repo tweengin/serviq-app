@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "SERVIQ — Dijital Araç Geçmişi Ağı",
     short_name: "SERVIQ",
-    description: "Akıllı Servis, Güvenli Yolculuk. Sıfır bilgi gizlilikle doğrulanmış araç bakım ağı.",
+    description: "Akıllı Servis, Güvenli Yolculuk. Plaka ve şase gizli, fotoğraf kanıtlı araç bakım ağı.",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

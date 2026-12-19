@@ -13,7 +13,7 @@ export default async function ServislerPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-navy">
-          Yetkili &amp; Özel Servisler
+          Doğrulanmış Üye &amp; Bölge Servisleri
         </h1>
         <p className="text-sm font-medium text-slate-muted">
           Öncelikli PRO SERVIQ üyelerini, anlaşmalı sigorta/kasko firmalarını ve

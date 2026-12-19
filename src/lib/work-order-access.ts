@@ -221,7 +221,7 @@ export async function buildZeroKnowledgeSessionView(
         r.serviceCenterId === serviceCenter.id
           ? serviceCenter.name
           : r.source === "SERVICE_VERIFIED"
-          ? "Yetkili Ağ Servisi"
+          ? "Üye Ağ Servisi"
           : "Araç Sahibi Beyanı",
     })),
     lockedOtherRecordsCount,

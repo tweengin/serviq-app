@@ -182,8 +182,24 @@ function StepMicroOverlay({ stepIndex }: { stepIndex: number }) {
 export function ProcessStoryAnimation() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [direction, setDirection] = useState(1);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq.matches) {
+      setReducedMotion(true);
+      setIsPlaying(false);
+    }
+    const onChange = (e: MediaQueryListEvent) => {
+      setReducedMotion(e.matches);
+      if (e.matches) setIsPlaying(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     STORY_STEPS.forEach((step) => {
@@ -193,14 +209,14 @@ export function ProcessStoryAnimation() {
   }, []);
 
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || reducedMotion) return;
     const timer = window.setInterval(() => {
       setDirection(1);
       setActiveIndex((prev) => (prev + 1) % STORY_STEPS.length);
     }, AUTO_ADVANCE_MS);
 
     return () => window.clearInterval(timer);
-  }, [isPlaying, activeIndex]);
+  }, [isPlaying, reducedMotion, activeIndex]);
 
   function goToStep(nextIdx: number) {
     const normalized =
@@ -252,9 +268,10 @@ export function ProcessStoryAnimation() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            aria-pressed={!isPlaying}
             onClick={() => setIsPlaying((p) => !p)}
             aria-label={isPlaying ? "Animasyonu Duraklat" : "Animasyonu Oynat"}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-extrabold text-navy transition hover:border-electric"
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-extrabold text-navy transition hover:border-electric focus-visible:ring-2 focus-visible:ring-[#2457E6]"
           >
             {isPlaying ? (
               <>
