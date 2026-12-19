@@ -116,26 +116,23 @@ export function OwnerInboxCard({
   return (
     <section
       id="servis-yanitlari"
-      className={`serviq-card overflow-hidden rounded-3xl border-2 transition ${
+      className={`serviq-card overflow-hidden rounded-3xl border transition ${
         unreadCount > 0
-          ? "border-digital-green bg-gradient-to-br from-[#ECFDF5] via-white to-[#EFF6FF]"
+          ? "border-digital-green bg-white"
           : "border-slate-200 bg-white"
       }`}
     >
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           {unreadCount > 0 ? (
-            <span className="inline-flex items-center gap-2 rounded-full bg-digital-green px-3 py-1 text-xs font-extrabold text-white shadow-xs">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
-              </span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-digital-green px-3 py-1 text-xs font-extrabold text-white">
+              <span className="h-2 w-2 rounded-full bg-white" />
               Servisiniz Yanıt Verdi! (<CountUp to={unreadCount} durationMs={450} />)
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-electric/10 px-3 py-1 text-xs font-extrabold text-electric">
-              <MessageSquare className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-navy">
+              <MessageSquare className="h-4 w-4 text-electric" />
               Servis Mesajlarım &amp; Yanıtları ({messages.length + reviews.length})
             </span>
           )}
@@ -181,21 +178,14 @@ export function OwnerInboxCard({
       </div>
 
       {expanded && (
-        <div className="space-y-3 p-5">
+        <div className="divide-y divide-slate-100 px-5 pb-4">
           {/* Messages sent by owner */}
           {messages.map((m) => {
             const isUnread = Boolean(m.serviceReply) && !m.ownerReadAt;
             return (
-              <div
-                key={m.id}
-                className={`rounded-2xl border p-4 transition ${
-                  isUnread
-                    ? "border-digital-green bg-white shadow-sm"
-                    : "border-slate-200 bg-cloud"
-                }`}
-              >
+              <div key={m.id} className="py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 break-words">
                     <span className="text-xs font-extrabold text-electric">
                       {m.serviceName}
                     </span>
@@ -206,30 +196,30 @@ export function OwnerInboxCard({
                   </div>
 
                   {isUnread ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EF4444] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EF4444] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                       <BellRing className="h-3 w-3" />
                       Yeni Yanıt!
                     </span>
                   ) : m.serviceReply ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-digital-green/15 px-2.5 py-0.5 text-[11px] font-bold text-navy">
-                      <CheckCircle2 className="h-3 w-3 text-digital-green" />
-                      Yanıtlandı ✓
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-digital-green">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Yanıtlandı
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2.5 py-0.5 text-[11px] font-bold text-navy">
-                      <Clock className="h-3 w-3 text-amber-warn" />
-                      Servis Yanıtı Bekleniyor
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-amber-warn">
+                      <Clock className="h-3.5 w-3.5" />
+                      Yanıt Bekleniyor
                     </span>
                   )}
                 </div>
 
-                <p className="mt-1.5 text-xs font-medium text-slate-muted">
+                <p className="mt-1.5 break-words text-xs font-medium text-slate-muted">
                   Sorunuz: &ldquo;{m.body}&rdquo;
                 </p>
 
                 {m.serviceReply && (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border-l-4 border-digital-green bg-digital-green/10 px-3.5 py-2.5">
-                    <div className="min-w-0 flex-1 text-xs sm:text-sm">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-l-2 border-digital-green pl-3">
+                    <div className="min-w-0 flex-1 break-words text-xs sm:text-sm">
                       <span className="font-extrabold text-digital-green">
                         Servis Yanıtı:{" "}
                       </span>
@@ -243,10 +233,10 @@ export function OwnerInboxCard({
                         type="button"
                         disabled={busyId === m.id}
                         onClick={() => markRead("message", m.id)}
-                        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white shadow-xs transition hover:brightness-95"
+                        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        Okudum ✓
+                        Okudum
                       </button>
                     )}
                   </div>
@@ -259,42 +249,35 @@ export function OwnerInboxCard({
           {reviews.map((r) => {
             const isUnread = !r.ownerReadAt;
             return (
-              <div
-                key={r.id}
-                className={`rounded-2xl border p-4 transition ${
-                  isUnread
-                    ? "border-electric bg-white shadow-sm"
-                    : "border-slate-200 bg-cloud"
-                }`}
-              >
+              <div key={r.id} className="py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs">
-                    <Star className="h-4 w-4 text-amber-warn" />
-                    <span className="font-extrabold text-navy">
+                  <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <Star className="h-4 w-4 shrink-0 text-amber-warn" />
+                    <span className="break-words font-extrabold text-navy">
                       {r.serviceName}
                     </span>
-                    <span className="font-bold text-amber-warn">
+                    <span className="shrink-0 font-bold text-amber-warn">
                       {r.rating}/5 ★
                     </span>
                   </div>
 
                   {isUnread ? (
-                    <span className="rounded-full bg-electric px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                    <span className="shrink-0 rounded-full bg-electric px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                       Yorumunuza Yanıt Geldi
                     </span>
                   ) : (
-                    <span className="rounded-full bg-digital-green/15 px-2.5 py-0.5 text-[11px] font-bold text-navy">
-                      Okundu ✓
+                    <span className="shrink-0 text-[11px] font-bold text-digital-green">
+                      Okundu
                     </span>
                   )}
                 </div>
 
-                <p className="mt-1.5 text-xs font-medium text-slate-muted">
+                <p className="mt-1.5 break-words text-xs font-medium text-slate-muted">
                   Yorumunuz: &ldquo;{r.comment}&rdquo;
                 </p>
 
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-l-4 border-electric bg-electric/10 px-3.5 py-2.5">
-                  <div className="min-w-0 flex-1 text-xs sm:text-sm">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-l-2 border-electric pl-3">
+                  <div className="min-w-0 flex-1 break-words text-xs sm:text-sm">
                     <span className="font-extrabold text-electric">
                       Servis Yanıtı:{" "}
                     </span>
@@ -308,10 +291,10 @@ export function OwnerInboxCard({
                       type="button"
                       disabled={busyId === r.id}
                       onClick={() => markRead("review", r.id)}
-                      className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-electric px-3.5 text-xs font-extrabold text-white shadow-xs"
+                      className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-electric px-3.5 text-xs font-extrabold text-white transition hover:bg-electric-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      Okudum ✓
+                      Okudum
                     </button>
                   )}
                 </div>
@@ -319,10 +302,10 @@ export function OwnerInboxCard({
             );
           })}
 
-          <div className="flex justify-end pt-1">
+          <div className="flex justify-end pt-3">
             <Link
               href="/servisler"
-              className="inline-flex min-h-10 items-center gap-1.5 text-xs font-extrabold text-electric hover:underline"
+              className="inline-flex min-h-10 items-center gap-1.5 text-xs font-extrabold text-electric hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
             >
               Servislere Yeni Soru Sor
               <ArrowRight className="h-3.5 w-3.5" />

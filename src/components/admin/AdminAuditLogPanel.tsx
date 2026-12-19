@@ -75,19 +75,17 @@ export function AdminAuditLogPanel({
     <section className="rounded-3xl border border-slate-200 bg-white shadow-sm">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-16 w-full items-center justify-between gap-3 px-6 py-4 text-left"
+        className="flex min-h-16 w-full items-center justify-between gap-3 px-5 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6] sm:px-6"
       >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <FileSearch className="h-5 w-5 text-electric" />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <FileSearch className="h-5 w-5 shrink-0 text-electric" />
           <h2 className="text-lg font-extrabold text-navy">Denetim Kayıtları</h2>
-          {currentGroup && (
-            <span className="rounded-full bg-cloud px-3 py-1 text-xs font-extrabold text-navy">
-              {currentGroup.label} • {currentGroup.items.length} kayıt
-            </span>
-          )}
           <span className="text-xs font-semibold text-slate-muted">
-            (Toplam {dayGroups.length} gün / {logs.length} işlem)
+            {currentGroup
+              ? `${currentGroup.label} · ${currentGroup.items.length} kayıt (${dayGroups.length} gün)`
+              : `${logs.length} işlem`}
           </span>
         </div>
 
@@ -134,7 +132,10 @@ export function AdminAuditLogPanel({
                         <td className="py-2.5 pr-3 font-mono text-slate-muted">
                           {log.targetType}:{log.targetId.slice(0, 12)}
                         </td>
-                        <td className="py-2.5 font-mono text-[11px] text-slate-muted">
+                        <td
+                          title={log.metadataText}
+                          className="max-w-[260px] break-all py-2.5 font-mono text-[11px] text-slate-muted"
+                        >
                           {log.metadataText}
                         </td>
                       </tr>

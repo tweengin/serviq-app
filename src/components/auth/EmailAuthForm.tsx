@@ -211,7 +211,7 @@ export function EmailAuthForm({
             setMode("login");
             setError(null);
           }}
-          className={`min-h-11 rounded-xl text-sm font-extrabold transition ${
+          className={`min-h-11 rounded-xl text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6] ${
             mode === "login"
               ? "bg-navy text-white shadow-xs"
               : "text-slate-muted hover:text-navy"
@@ -225,7 +225,7 @@ export function EmailAuthForm({
             setMode("register");
             setError(null);
           }}
-          className={`min-h-11 rounded-xl text-sm font-extrabold transition ${
+          className={`min-h-11 rounded-xl text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6] ${
             mode === "register"
               ? "bg-navy text-white shadow-xs"
               : "text-slate-muted hover:text-navy"
@@ -239,7 +239,7 @@ export function EmailAuthForm({
       <div>
         <a
           href="/api/auth/oauth/google"
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-navy transition hover:border-electric"
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -260,11 +260,6 @@ export function EmailAuthForm({
             />
           </svg>
           <span>Google ile Devam Et</span>
-          {!googleConfigured && (
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-muted">
-              Hazır
-            </span>
-          )}
         </a>
       </div>
 
@@ -276,9 +271,12 @@ export function EmailAuthForm({
       </div>
 
       {claimToken && (
-        <div className="flex items-start gap-2 rounded-2xl border border-digital-green/40 bg-digital-green/15 px-4 py-3 text-xs font-bold text-navy">
+        <div
+          role="status"
+          className="flex min-w-0 items-start gap-2 rounded-2xl border border-digital-green/40 bg-digital-green/15 px-4 py-3 text-xs font-bold text-navy"
+        >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-digital-green" />
-          <span>
+          <span className="min-w-0 break-words">
             Servis bakım kaydınız hazır — ücretsiz giriş veya üyelik
             tamamlandığında aracınız hesabınıza otomatik olarak bağlanacaktır.
           </span>
@@ -286,7 +284,10 @@ export function EmailAuthForm({
       )}
 
       {noticeText && (
-        <div className="rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs font-semibold text-navy">
+        <div
+          role="status"
+          className="min-w-0 break-words rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs font-semibold text-navy"
+        >
           {noticeText}
         </div>
       )}
@@ -294,7 +295,7 @@ export function EmailAuthForm({
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700"
+          className="min-w-0 break-words rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700"
         >
           {error}
         </div>

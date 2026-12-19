@@ -187,33 +187,33 @@ export function ServiceDirectoryClient({
     return (
       <div
         key={sc.id}
-        className="space-y-4 rounded-3xl border-2 border-electric/30 bg-white p-5 shadow-sm sm:p-6"
+        className="space-y-4 rounded-3xl border border-electric/30 bg-white p-5 shadow-sm sm:p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-electric px-3 py-1 text-xs font-extrabold text-white">
-                <Sparkles className="h-3.5 w-3.5" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-electric px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                <Sparkles className="h-3 w-3" />
                 PRO
               </span>
               {sc.isVerified && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-digital-green">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                   Doğrulandı
                 </span>
               )}
               {sc.avgRating !== null && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2.5 py-1 text-xs font-extrabold text-navy">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-navy">
                   <Star className="h-3.5 w-3.5 fill-amber-warn text-amber-warn" />
                   {sc.avgRating} ({sc.reviewCount})
                 </span>
               )}
             </div>
 
-            <h3 className="mt-2.5 text-lg font-extrabold text-navy">
+            <h3 className="mt-2 break-words text-lg font-extrabold text-navy">
               {sc.name}
             </h3>
-            <p className="text-xs font-semibold text-slate-muted">
+            <p className="break-words text-xs font-semibold text-slate-muted">
               {sc.district}, {sc.city}
               {sc.address ? ` • ${sc.address}` : ""}
             </p>
@@ -222,7 +222,7 @@ export function ServiceDirectoryClient({
           {sc.phone && (
             <a
               href={`tel:${sc.phone}`}
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric"
+              className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
             >
               <Phone className="h-4 w-4 text-electric" />
               {sc.phone}
@@ -232,26 +232,26 @@ export function ServiceDirectoryClient({
 
         {/* Active Campaigns */}
         {sc.campaigns.length > 0 && (
-          <div className="space-y-2">
+          <div className="divide-y divide-amber-warn/25 border-t border-slate-100 pt-2">
             {sc.campaigns.map((camp) => (
               <div
                 key={camp.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
               >
-                <div className="flex items-start gap-2.5">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
                   <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-amber-warn" />
-                  <div>
-                    <p className="text-sm font-extrabold text-navy">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-extrabold text-navy">
                       {camp.title}
                     </p>
                     {camp.description && (
-                      <p className="text-xs font-medium text-slate-muted">
+                      <p className="break-words text-xs font-medium text-slate-muted">
                         {camp.description}
                       </p>
                     )}
                   </div>
                 </div>
-                <span className="rounded-full bg-amber-warn px-3 py-1 text-xs font-extrabold text-white">
+                <span className="shrink-0 rounded-full bg-amber-warn px-3 py-1 text-xs font-extrabold text-white">
                   {camp.discountBadge}
                 </span>
               </div>
@@ -259,22 +259,15 @@ export function ServiceDirectoryClient({
           </div>
         )}
 
-        {/* Partner Insurance Chips */}
+        {/* Partner Insurance List */}
         {sc.insurancePartners.length > 0 && (
-          <div>
+          <div className="border-t border-slate-100 pt-3">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-muted">
               Anlaşmalı Sigorta &amp; Kasko Firmaları
             </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {sc.insurancePartners.map((ip) => (
-                <span
-                  key={ip.code}
-                  className="rounded-lg border border-slate-200 bg-cloud px-2.5 py-1 text-[11px] font-bold text-navy"
-                >
-                  {ip.name}
-                </span>
-              ))}
-            </div>
+            <p className="mt-1 break-words text-xs font-bold text-navy">
+              {sc.insurancePartners.map((ip) => ip.name).join(" · ")}
+            </p>
           </div>
         )}
 
@@ -285,13 +278,14 @@ export function ServiceDirectoryClient({
             <div className="border-t border-slate-100 pt-3">
               <button
                 type="button"
+                aria-expanded={isOpen}
                 onClick={() =>
                   setExpandedReviewsById((prev) => ({
                     ...prev,
                     [sc.id]: !isOpen,
                   }))
                 }
-                className="flex min-h-10 w-full items-center justify-between rounded-xl border border-slate-200 bg-cloud px-3.5 text-xs font-extrabold text-navy transition hover:border-electric"
+                className="flex min-h-10 w-full items-center justify-between rounded-xl bg-cloud px-3.5 text-xs font-extrabold text-navy transition hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
               >
                 <span>Müşteri Yorumları ({sc.reviewCount})</span>
                 {isOpen ? (
@@ -302,28 +296,29 @@ export function ServiceDirectoryClient({
               </button>
 
               {isOpen && (
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-1 divide-y divide-slate-100">
                   {sc.reviews.slice(0, 5).map((rev) => (
-                    <div
-                      key={rev.id}
-                      className="rounded-2xl border border-slate-100 bg-cloud p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-navy">
+                    <div key={rev.id} className="py-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 break-words font-bold text-navy">
                           {rev.authorLabel}
                         </span>
-                        <span className="inline-flex items-center gap-1 font-bold text-amber-warn">
+                        <span className="inline-flex shrink-0 items-center gap-1 font-bold text-amber-warn">
                           <Star className="h-3 w-3 fill-amber-warn" />
                           {rev.rating}/5
                         </span>
                       </div>
-                      <p className="mt-1 text-slate-700">{rev.comment}</p>
+                      <p className="mt-1 break-words text-slate-700">
+                        {rev.comment}
+                      </p>
                       {rev.serviceReply && (
-                        <div className="mt-2 rounded-xl border-l-2 border-electric bg-white px-3 py-2">
+                        <div className="mt-2 border-l-2 border-electric pl-3">
                           <p className="text-[11px] font-bold text-electric">
                             Servis Yanıtı
                           </p>
-                          <p className="text-slate-700">{rev.serviceReply}</p>
+                          <p className="break-words text-slate-700">
+                            {rev.serviceReply}
+                          </p>
                         </div>
                       )}
                     </div>
@@ -563,17 +558,26 @@ export function ServiceDirectoryClient({
           </button>
 
           {geoNotice && (
-            <span className="text-xs font-semibold text-slate-muted">
+            <span
+              role="status"
+              className="min-w-0 break-words text-xs font-semibold text-slate-muted"
+            >
               {geoNotice}
             </span>
           )}
           {reviewFeedback && (
-            <span className="text-xs font-bold text-digital-green">
+            <span
+              role="status"
+              className="min-w-0 break-words text-xs font-bold text-digital-green"
+            >
               {reviewFeedback}
             </span>
           )}
           {msgFeedback && (
-            <span className="text-xs font-bold text-digital-green">
+            <span
+              role="status"
+              className="min-w-0 break-words text-xs font-bold text-digital-green"
+            >
               {msgFeedback}
             </span>
           )}
@@ -581,13 +585,16 @@ export function ServiceDirectoryClient({
       </form>
 
       {/* Tier 1: PRO Member Services (Top Priority) */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
+      <section
+        aria-busy={loading}
+        className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold text-navy">
             Doğrulanmış SERVIQ PRO Üyeleri ({data.proServices.length})
           </h2>
           <span className="inline-flex items-center gap-1 text-xs font-bold text-electric">
-            <ShieldCheck className="h-4 w-4" />
+            <ShieldCheck className="h-4 w-4 shrink-0" />
             Sigorta &amp; Yorum Doğrulamalı
           </span>
         </div>
@@ -602,7 +609,10 @@ export function ServiceDirectoryClient({
       </section>
 
       {/* Tier 2: BASIC Member Services (Unbadged) */}
-      <section className="space-y-3">
+      <section
+        aria-busy={loading}
+        className={`space-y-3 transition-opacity ${loading ? "opacity-60" : ""}`}
+      >
         <h2 className="text-base font-extrabold text-navy">
           Diğer Üye Servisler ({data.basicServices.length})
         </h2>
@@ -619,15 +629,15 @@ export function ServiceDirectoryClient({
                 className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-extrabold text-navy">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words text-sm font-extrabold text-navy">
                       {sc.name}
                     </h3>
-                    <p className="mt-0.5 text-xs font-medium text-slate-muted">
+                    <p className="mt-0.5 break-words text-xs font-medium text-slate-muted">
                       {sc.district}, {sc.city}
                     </p>
                     {sc.address && (
-                      <p className="mt-1 text-[11px] text-slate-muted">
+                      <p className="mt-1 break-words text-[11px] text-slate-muted">
                         {sc.address}
                       </p>
                     )}

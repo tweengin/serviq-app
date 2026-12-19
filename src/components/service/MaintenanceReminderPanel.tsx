@@ -300,7 +300,7 @@ export function MaintenanceReminderPanel({
       </div>
 
       {/* Upcoming Maintenance Queue (<= 30 days) */}
-      <div className="space-y-3 rounded-2xl border border-amber-warn/35 bg-amber-warn/5 p-4">
+      <div className="space-y-3 border-t border-slate-100 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-amber-warn" />
@@ -308,19 +308,19 @@ export function MaintenanceReminderPanel({
               Bakımı Yaklaşanlar (30 Gün ve Altı)
             </h3>
           </div>
-          <span className="rounded-full bg-amber-warn/20 px-2.5 py-0.5 text-xs font-extrabold text-navy">
+          <span className="text-xs font-extrabold text-slate-muted">
             {upcomingList.length} Araç
           </span>
         </div>
 
         {upcomingList.length === 0 ? (
-          <p className="rounded-xl bg-white/80 px-3.5 py-2.5 text-xs font-medium text-slate-muted">
+          <p className="rounded-2xl bg-amber-warn/5 px-4 py-3 text-xs font-medium text-slate-muted">
             Şu an tahmini bakım tarihine 30 gün veya daha az kalmış izinli
             müşteri bulunmuyor. Aşağıdan herhangi bir izinli aracı seçip manuel
             hatırlatma gönderebilirsiniz.
           </p>
         ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="divide-y divide-slate-100 rounded-2xl bg-amber-warn/5 px-2">
             {upcomingList.map(({ item, estimate }) => {
               const isSelected =
                 item.maintenanceRecordId === selectedRecordId;
@@ -331,13 +331,11 @@ export function MaintenanceReminderPanel({
                   onClick={() =>
                     applySelection(item, intervalMonths, intervalKm)
                   }
-                  className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition ${
-                    isSelected
-                      ? "border-electric bg-electric/10 shadow-xs"
-                      : "border-slate-200 bg-white hover:border-electric"
+                  className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6] ${
+                    isSelected ? "bg-electric/10" : "hover:bg-white/70"
                   }`}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-extrabold text-navy sm:text-sm">
                       {item.vehicleLabel}
                     </p>
@@ -374,7 +372,10 @@ export function MaintenanceReminderPanel({
       ) : (
         <form onSubmit={handleSendReminder} className="space-y-4">
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+            <div
+              role="alert"
+              className="min-w-0 break-words rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700"
+            >
               {error}
             </div>
           )}
@@ -462,29 +463,23 @@ export function MaintenanceReminderPanel({
             </div>
           </div>
 
-          {/* Calculated Maintenance Summary Card */}
+          {/* Calculated Maintenance Summary Strip (Flat, No Nested Mini Cards) */}
           {selectedCandidate && currentEstimate && (
-            <div className="space-y-3 rounded-2xl border border-electric/25 bg-[#F4F8FF] p-4">
+            <div className="space-y-3 rounded-2xl bg-cloud p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-navy">
                   <Gauge className="h-4 w-4 text-electric" />
                   Hesaplanan Bakım Özeti
                 </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                    currentEstimate.usedAverage
-                      ? "bg-digital-green/15 text-navy"
-                      : "bg-white text-slate-muted"
-                  }`}
-                >
+                <span className="text-[11px] font-bold text-slate-muted">
                   {currentEstimate.usedAverage
                     ? `${selectedCandidate.recordCount} kayıt üzerinden ortalama aktif`
                     : "Tek kayıt — standart periyot baz alındı"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-xl bg-white p-3">
+              <div className="grid grid-cols-2 gap-4 border-t border-slate-200/80 pt-3 sm:grid-cols-4">
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold text-slate-muted">
                     Son Bakım
                   </p>
@@ -496,7 +491,7 @@ export function MaintenanceReminderPanel({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-white p-3">
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold text-slate-muted">
                     Standart Periyot
                   </p>
@@ -508,7 +503,7 @@ export function MaintenanceReminderPanel({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-white p-3">
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold text-slate-muted">
                     Aylık Ortalama
                   </p>
@@ -524,7 +519,7 @@ export function MaintenanceReminderPanel({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-white p-3">
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold text-slate-muted">
                     Tahmini Tarih / Hedef KM
                   </p>
@@ -596,27 +591,31 @@ export function MaintenanceReminderPanel({
 
       {/* Sent Reminders History */}
       {reminders.length > 0 && (
-        <div className="space-y-2.5 border-t border-slate-100 pt-4">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-muted">
+        <div className="border-t border-slate-100 pt-4">
+          <h3 className="pb-2 text-xs font-extrabold uppercase tracking-wider text-slate-muted">
             GÖNDERİLEN SON HATIRLATMALAR ({reminders.length})
           </h3>
-          {reminders.slice(0, 8).map((rc) => (
-            <div
-              key={rc.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-cloud px-4 py-3 text-xs"
-            >
-              <div className="min-w-0">
-                <p className="font-extrabold text-navy">{rc.vehicleLabel}</p>
-                <p className="text-slate-muted">
-                  {rc.reason} • Kanal: {rc.channel} •{" "}
-                  {rc.sentAt ? formatTrDate(rc.sentAt) : "Planlandı"}
-                </p>
+          <div className="divide-y divide-slate-100">
+            {reminders.slice(0, 8).map((rc) => (
+              <div
+                key={rc.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-extrabold text-navy">
+                    {rc.vehicleLabel}
+                  </p>
+                  <p className="break-words text-slate-muted">
+                    {rc.reason} • Kanal: {rc.channel} •{" "}
+                    {rc.sentAt ? formatTrDate(rc.sentAt) : "Planlandı"}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] font-extrabold text-digital-green">
+                  GÖNDERİLDİ
+                </span>
               </div>
-              <span className="shrink-0 rounded-full bg-digital-green/15 px-3 py-1 text-[11px] font-extrabold text-navy">
-                GÖNDERİLDİ
-              </span>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
     </section>

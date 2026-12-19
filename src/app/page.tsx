@@ -24,9 +24,6 @@ import { AnnouncementBannerModal } from "@/components/layout/AnnouncementBannerM
 import { getActiveAnnouncementForAudience } from "@/lib/announcements";
 import { buildAdvisorWhatsAppUrl } from "@/lib/whatsapp-advisor";
 import { RotatingText } from "@/components/bits/RotatingText";
-import { ShinyText } from "@/components/bits/ShinyText";
-import { SpotlightCard } from "@/components/bits/SpotlightCard";
-import { StarBorder } from "@/components/bits/StarBorder";
 
 function SocialLinks({ tone = "dark" }: { tone?: "dark" | "light" }) {
   const btnClass =
@@ -168,21 +165,27 @@ export default async function LandingPage() {
               </Link>
             </div>
 
-            {/* 3 Micro Visual Trust Chips */}
-            <div className="flex flex-wrap gap-2.5 pt-1 text-xs font-extrabold text-navy">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2">
-                <ScanLine className="h-4 w-4 text-electric" />
-                60 Sn Kayıt
+            {/* Compact Trust Line */}
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs font-semibold text-slate-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <ScanLine className="h-3.5 w-3.5 text-electric" />
+                60 sn kayıt
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2">
-                <Camera className="h-4 w-4 text-digital-green" />
-                Fiziksel QR Yok
+              <span aria-hidden="true" className="text-slate-300">
+                ·
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2">
-                <Lock className="h-4 w-4 text-navy" />
-                AES-256 Şifreli
+              <span className="inline-flex items-center gap-1.5">
+                <Camera className="h-3.5 w-3.5 text-digital-green" />
+                Fiziksel QR yok
               </span>
-            </div>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-navy" />
+                AES-256 şifreli
+              </span>
+            </p>
           </div>
 
           {/* Right 3-Slide Interactive Showcase Slider */}
@@ -208,7 +211,7 @@ export default async function LandingPage() {
 
             <div className="absolute inset-0 flex items-center p-6 sm:p-10">
               <div className="max-w-lg space-y-2.5 text-white">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-navy/75 px-3 py-1 text-xs font-bold">
                   <Sparkles className="h-3.5 w-3.5 text-digital-green" />
                   Türkiye&apos;nin Dijital Araç Ağı
                 </span>
@@ -237,11 +240,11 @@ export default async function LandingPage() {
             <div className="relative space-y-8">
               {/* Section Header */}
               <div className="flex flex-wrap items-end justify-between gap-4">
-                <div className="space-y-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-electric px-4 py-1.5 text-xs font-extrabold text-white">
-                    <Sparkles className="h-4 w-4" />
-                    <ShinyText text="PRO PAKET • İLK 90 GÜN ÜCRETSİZ" />
-                  </span>
+                <div className="min-w-0 space-y-2">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-digital-green">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    PRO Paket • İlk 90 Gün Ücretsiz
+                  </p>
                   <h2 className="text-2xl font-extrabold sm:text-3xl">
                     Üye Servisler İçin 4 Temel Güç
                   </h2>
@@ -250,96 +253,82 @@ export default async function LandingPage() {
                   </p>
                 </div>
 
-                <StarBorder color="#13B88A">
-                  <Link
-                    href="/giris?intent=service"
-                    className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-digital-green px-6 text-sm font-extrabold text-white shadow-lg transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-[#2457E6]"
-                  >
-                    90 Gün Ücretsiz Pro Başlat
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </StarBorder>
+                <Link
+                  href="/giris?intent=service"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-digital-green px-6 text-sm font-extrabold text-white shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                >
+                  90 Gün Ücretsiz Pro Başlat
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
               </div>
 
-              {/* 4 Balanced Feature Cards */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <SpotlightCard
-                  spotlightColor="rgba(36, 87, 230, 0.28)"
-                  className="space-y-3 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-electric text-white">
-                      <History className="h-5 w-5" />
-                    </span>
+              {/* 4 Balanced Feature Items (Flat, No Nested Glass Cards) */}
+              <div className="grid gap-x-8 gap-y-6 border-t border-white/10 pt-6 sm:grid-cols-2">
+                <div className="flex items-start gap-3.5">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-electric text-white">
+                    <History className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
                     <h3 className="text-base font-extrabold text-white">
                       Gelen Aracın Bakım Geçmişi
                     </h3>
+                    <p className="text-sm font-medium leading-relaxed text-slate-300">
+                      Plaka ve şase gizli tutularak, yalnızca servise gelen
+                      aracın izinli teknik bakım özeti açılır.
+                    </p>
                   </div>
-                  <p className="text-sm font-medium text-slate-200">
-                    Plaka ve şase gizli tutularak, yalnızca servise gelen aracın
-                    izinli teknik bakım özeti açılır.
-                  </p>
-                </SpotlightCard>
+                </div>
 
-                <SpotlightCard
-                  spotlightColor="rgba(19, 184, 138, 0.24)"
-                  className="space-y-3 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-digital-green text-white">
-                      <BellRing className="h-5 w-5" />
-                    </span>
+                <div className="flex items-start gap-3.5">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-digital-green text-white">
+                    <BellRing className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
                     <h3 className="text-base font-extrabold text-white">
                       Akıllı Hatırlatma &amp; WhatsApp
                     </h3>
+                    <p className="text-sm font-medium leading-relaxed text-slate-300">
+                      12 ay / 15.000 km ve ortalama kullanım hesabıyla yaklaşan
+                      bakımları tek tık WhatsApp ile hatırlatın.
+                    </p>
                   </div>
-                  <p className="text-sm font-medium text-slate-200">
-                    12 ay / 15.000 km ve ortalama kullanım hesabıyla yaklaşan
-                    bakımları tek tık WhatsApp ile hatırlatın.
-                  </p>
-                </SpotlightCard>
+                </div>
 
-                <SpotlightCard
-                  spotlightColor="rgba(245, 158, 11, 0.24)"
-                  className="space-y-3 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-warn text-white">
-                      <Megaphone className="h-5 w-5" />
-                    </span>
+                <div className="flex items-start gap-3.5">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-warn text-white">
+                    <Megaphone className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
                     <h3 className="text-base font-extrabold text-white">
                       Kampanya &amp; Sigorta Vitrini
                     </h3>
+                    <p className="text-sm font-medium leading-relaxed text-slate-300">
+                      Bölge listesinde üst sırada çıkın; indirim kampanyaları ve
+                      anlaşmalı kasko/sigorta rozetlerinizi ekleyin.
+                    </p>
                   </div>
-                  <p className="text-sm font-medium text-slate-200">
-                    Bölge listesinde üst sırada çıkın; indirim kampanyaları ve
-                    anlaşmalı kasko/sigorta rozetlerinizi ekleyin.
-                  </p>
-                </SpotlightCard>
+                </div>
 
-                <SpotlightCard
-                  spotlightColor="rgba(36, 87, 230, 0.28)"
-                  className="space-y-3 rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-electric text-white">
-                      <MessageSquare className="h-5 w-5" />
-                    </span>
+                <div className="flex items-start gap-3.5">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-electric text-white">
+                    <MessageSquare className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
                     <h3 className="text-base font-extrabold text-white">
                       Müşteri Mesaj &amp; Yorumları
                     </h3>
+                    <p className="text-sm font-medium leading-relaxed text-slate-300">
+                      Fiyat/randevu soran sürücülere doğrudan yanıt verin ve
+                      değerlendirmeleri servis adınıza cevaplayın.
+                    </p>
                   </div>
-                  <p className="text-sm font-medium text-slate-200">
-                    Fiyat/randevu soran sürücülere doğrudan yanıt verin ve
-                    değerlendirmeleri servis adınıza cevaplayın.
-                  </p>
-                </SpotlightCard>
+                </div>
               </div>
 
-              {/* Clean Basic vs PRO Strip */}
-              <div className="grid gap-4 border-t border-white/15 pt-6 sm:grid-cols-2">
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/5 px-5 py-4">
-                  <div>
+              {/* Clean Basic vs PRO Strip (Single Unified Band) */}
+              <div className="grid divide-y divide-white/15 border-t border-white/15 pt-2 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                <div className="flex items-center justify-between gap-3 py-4 sm:pr-6">
+                  <div className="min-w-0">
                     <p className="text-sm font-extrabold text-white">
                       Basic (Ücretsiz)
                     </p>
@@ -347,18 +336,18 @@ export default async function LandingPage() {
                       Kendi kayıtların • Aylık özet rapor
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-slate-200">
                     <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />
                     Başlangıç
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-digital-green bg-digital-green/20 px-5 py-4">
-                  <div>
+                <div className="flex flex-wrap items-center justify-between gap-3 py-4 sm:pl-6">
+                  <div className="min-w-0">
                     <p className="text-sm font-extrabold text-white">
                       Pro (90 Gün Ücretsiz)
                     </p>
-                    <p className="text-xs text-slate-100">
+                    <p className="text-xs text-slate-200">
                       Tüm modüller açık • Otomatik tahsilat yok
                     </p>
                   </div>
@@ -367,14 +356,14 @@ export default async function LandingPage() {
                       href={buildAdvisorWhatsAppUrl("landing_info")}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-extrabold text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/25 px-3 text-xs font-extrabold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
                     >
                       <MessageCircle className="h-3.5 w-3.5 text-digital-green" />
                       WhatsApp Bilgi
                     </a>
                     <Link
                       href="/giris?intent=service"
-                      className="inline-flex min-h-10 items-center rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                      className="inline-flex min-h-10 items-center rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
                     >
                       Hemen Aç →
                     </Link>

@@ -285,11 +285,11 @@ export default async function PanelPage() {
               </Link>
             </div>
 
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center justify-between rounded-2xl border border-amber-warn/35 bg-amber-warn/10 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <CalendarClock className="h-5 w-5 text-amber-warn" />
-                  <div>
+            <div className="mt-4">
+              <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-warn/10 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <CalendarClock className="h-5 w-5 shrink-0 text-amber-warn" />
+                  <div className="min-w-0">
                     <p className="text-xs font-extrabold text-navy">
                       Periyodik Bakım
                     </p>
@@ -301,7 +301,7 @@ export default async function PanelPage() {
                   </div>
                 </div>
                 {nextServiceKm && nextServiceKm > primaryVehicle.currentKm && (
-                  <span className="rounded-full bg-amber-warn px-2.5 py-1 text-[11px] font-extrabold text-white">
+                  <span className="shrink-0 rounded-full bg-amber-warn px-2.5 py-1 text-[11px] font-extrabold text-white">
                     {(nextServiceKm - primaryVehicle.currentKm).toLocaleString(
                       "tr-TR"
                     )}{" "}
@@ -310,28 +310,26 @@ export default async function PanelPage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-slate-100 bg-cloud px-4 py-3">
-                <span className="text-xs font-bold text-navy">
-                  Yağ &amp; Filtre Kontrolü
-                </span>
-                <span className="text-xs font-semibold text-slate-muted">
-                  Her 10.000 km
-                </span>
-              </div>
+              <div className="mt-2 divide-y divide-slate-100">
+                <div className="flex items-center justify-between gap-2 py-3 text-xs">
+                  <span className="font-bold text-navy">
+                    Yağ &amp; Filtre Kontrolü
+                  </span>
+                  <span className="shrink-0 font-semibold text-slate-muted">
+                    Her 10.000 km
+                  </span>
+                </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-slate-100 bg-cloud px-4 py-3">
-                <span className="text-xs font-bold text-navy">
-                  Paylaşım İzni
-                </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                    consentActive
-                      ? "bg-digital-green/15 text-navy"
-                      : "bg-slate-200 text-slate-muted"
-                  }`}
-                >
-                  {consentActive ? "Pro Açık" : "Kapalı"}
-                </span>
+                <div className="flex items-center justify-between gap-2 py-3 text-xs">
+                  <span className="font-bold text-navy">Paylaşım İzni</span>
+                  <span
+                    className={`shrink-0 font-extrabold ${
+                      consentActive ? "text-digital-green" : "text-slate-muted"
+                    }`}
+                  >
+                    {consentActive ? "Pro Açık" : "Kapalı"}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -390,39 +388,47 @@ export default async function PanelPage() {
             </Link>
           </div>
 
-          <div className="space-y-3">
-            {primaryVehicle.maintenanceRecords.slice(0, 5).map((rec) => (
-              <div
-                key={rec.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-cloud px-4 py-3.5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-bold text-navy">{rec.title}</p>
-                    {rec.kmWarning && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
-                        <AlertTriangle className="h-3 w-3" />
-                        KM Uyarısı
-                      </span>
-                    )}
+          {primaryVehicle.maintenanceRecords.length === 0 ? (
+            <div className="border-t border-slate-100 py-6 text-center text-xs font-medium text-slate-muted">
+              Bu araç için henüz bakım kaydı bulunmuyor.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 border-t border-slate-100">
+              {primaryVehicle.maintenanceRecords.slice(0, 5).map((rec) => (
+                <div
+                  key={rec.id}
+                  className="flex flex-wrap items-start justify-between gap-2 py-3.5 sm:flex-nowrap sm:items-center sm:gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="break-words text-sm font-bold text-navy">
+                        {rec.title}
+                      </p>
+                      {rec.kmWarning && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-warn/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-warn">
+                          <AlertTriangle className="h-3 w-3" />
+                          KM Uyarısı
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 break-words text-xs font-medium text-slate-muted">
+                      {rec.serviceCenter?.name ?? "Araç Sahibi Beyanı"} •{" "}
+                      {rec.kmAtService.toLocaleString("tr-TR")} km •{" "}
+                      {rec.performedAt.toLocaleDateString("tr-TR")}
+                    </p>
+                    <MaintenanceCategoryBadges
+                      groups={parseCategoryGroups(rec.categoryItemsJson)}
+                      compact
+                    />
                   </div>
-                  <p className="text-xs font-medium text-slate-muted">
-                    {rec.serviceCenter?.name ?? "Araç Sahibi Beyanı"} •{" "}
-                    {rec.kmAtService.toLocaleString("tr-TR")} km •{" "}
-                    {rec.performedAt.toLocaleDateString("tr-TR")}
-                  </p>
-                  <MaintenanceCategoryBadges
-                    groups={parseCategoryGroups(rec.categoryItemsJson)}
-                    compact
-                  />
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-digital-green">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {rec.source === "SERVICE_VERIFIED" ? "Doğrulandı" : "Beyan"}
+                  </span>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-digital-green" />
-                  {rec.source === "SERVICE_VERIFIED" ? "Doğrulandı" : "Beyan"}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
     </div>

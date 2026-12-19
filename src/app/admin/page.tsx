@@ -197,18 +197,20 @@ export default async function AdminPage() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/panel"
-              className="inline-flex min-h-12 items-center rounded-xl bg-navy-light px-3 text-xs font-bold text-slate-200 transition hover:bg-electric hover:text-white sm:px-3.5"
+              className="inline-flex min-h-11 items-center rounded-xl bg-navy-light px-2.5 text-[11px] font-bold text-slate-200 transition hover:bg-electric hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6] sm:min-h-12 sm:px-3.5 sm:text-xs"
             >
-              Araç Paneli
+              <span className="sm:hidden">Panel</span>
+              <span className="hidden sm:inline">Araç Paneli</span>
             </Link>
             <Link
               href="/servis"
-              className="inline-flex min-h-12 items-center rounded-xl bg-navy-light px-3 text-xs font-bold text-slate-200 transition hover:bg-electric hover:text-white sm:px-3.5"
+              className="inline-flex min-h-11 items-center rounded-xl bg-navy-light px-2.5 text-[11px] font-bold text-slate-200 transition hover:bg-electric hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6] sm:min-h-12 sm:px-3.5 sm:text-xs"
             >
-              Servis Portalı
+              <span className="sm:hidden">Servis</span>
+              <span className="hidden sm:inline">Servis Portalı</span>
             </Link>
             <LogoutButton variant="dark" compactOnMobile />
           </div>
@@ -217,14 +219,14 @@ export default async function AdminPage() {
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-electric/10 px-3 py-1 text-xs font-bold text-electric">
-            <ShieldAlert className="h-4 w-4" />
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-electric">
+            <ShieldAlert className="h-3.5 w-3.5" />
             Süper Admin
-          </span>
-          <h1 className="mt-2 text-2xl font-extrabold text-navy">
+          </p>
+          <h1 className="mt-1.5 break-words text-2xl font-extrabold text-navy">
             SERVIQ Süper Admin Yönetimi
           </h1>
-          <p className="text-sm font-medium text-slate-muted">
+          <p className="break-words text-sm font-medium text-slate-muted">
             Oturum: {user.fullName} • Servis onayları, manuel PRO süresi, sigorta
             &amp; kategori yönetimi ve denetim logları.
           </p>
@@ -267,146 +269,149 @@ export default async function AdminPage() {
         </section>
 
         {/* Service Centers, Verification & manualProUntil */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-lg font-extrabold text-navy">
             Servis Onayı, Manuel PRO &amp; Deneme Uzatma
           </h2>
-          <div className="mt-4 space-y-4">
-            {serviceCenters.map((sc) => (
-              <div
-                key={sc.id}
-                className="space-y-3 rounded-2xl border border-slate-200 bg-cloud p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-base font-extrabold text-navy">
-                        {sc.name}
+          {serviceCenters.length === 0 ? (
+            <p className="mt-4 border-t border-slate-100 pt-4 text-xs font-medium text-slate-muted">
+              Henüz kayıtlı servis bulunmuyor.
+            </p>
+          ) : (
+            <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+              {serviceCenters.map((sc) => (
+                <div key={sc.id} className="space-y-3 py-5 first:pt-4 last:pb-1">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="break-words text-base font-extrabold text-navy">
+                          {sc.name}
+                        </p>
+                        <span className="shrink-0 rounded-full bg-electric/10 px-2.5 py-0.5 text-xs font-bold text-electric">
+                          {sc.tier} • {sc.proStatus}
+                        </span>
+                        <span
+                          className={`shrink-0 text-xs font-bold ${
+                            sc.isVerified
+                              ? "text-digital-green"
+                              : "text-amber-warn"
+                          }`}
+                        >
+                          {sc.isVerified ? "Onaylı Servis" : "Onay Bekliyor"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 break-words text-xs font-medium text-slate-muted">
+                        {sc.district}, {sc.city} • Yetkili: {sc.owner.fullName} (
+                        {sc.owner.phone ?? sc.owner.email ?? "—"})
                       </p>
-                      <span className="rounded-full bg-electric/10 px-2.5 py-0.5 text-xs font-bold text-electric">
-                        {sc.tier} • {sc.proStatus}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          sc.isVerified
-                            ? "bg-digital-green/15 text-navy"
-                            : "bg-amber-warn/15 text-amber-warn"
-                        }`}
-                      >
-                        {sc.isVerified ? "Onaylı Servis" : "Onay Bekliyor"}
-                      </span>
+                      <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold">
+                        {sc.trialEndsAt && (
+                          <span className="text-amber-warn">
+                            Deneme Bitiş:{" "}
+                            {sc.trialEndsAt.toLocaleDateString("tr-TR")}
+                          </span>
+                        )}
+                        {sc.manualProUntil && (
+                          <span className="text-electric">
+                            Manuel PRO Bitiş:{" "}
+                            {sc.manualProUntil.toLocaleDateString("tr-TR")}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <p className="mt-0.5 text-xs font-medium text-slate-muted">
-                      {sc.district}, {sc.city} • Yetkili: {sc.owner.fullName} (
-                      {sc.owner.phone ?? sc.owner.email ?? "—"})
-                    </p>
-                    <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold">
-                      {sc.trialEndsAt && (
-                        <span className="text-amber-warn">
-                          Deneme Bitiş:{" "}
-                          {sc.trialEndsAt.toLocaleDateString("tr-TR")}
-                        </span>
-                      )}
-                      {sc.manualProUntil && (
-                        <span className="text-electric">
-                          Manuel PRO Bitiş:{" "}
-                          {sc.manualProUntil.toLocaleDateString("tr-TR")}
-                        </span>
-                      )}
+
+                    {/* Verify & Tier Actions */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <form action={toggleServiceVerification}>
+                        <input type="hidden" name="serviceId" value={sc.id} />
+                        <input
+                          type="hidden"
+                          name="nextVerified"
+                          value={String(!sc.isVerified)}
+                        />
+                        <button
+                          type="submit"
+                          className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                        >
+                          {sc.isVerified ? "Onayı Kaldır" : "Servisi Onayla"}
+                        </button>
+                      </form>
+
+                      <form
+                        action={updateServiceProStatus}
+                        className="flex flex-wrap gap-2"
+                      >
+                        <input type="hidden" name="serviceId" value={sc.id} />
+                        <button
+                          type="submit"
+                          name="proStatus"
+                          value={ProApprovalStatus.ACTIVE}
+                          className="min-h-12 rounded-xl bg-digital-green px-4 text-xs font-bold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                        >
+                          Pro Onayla
+                        </button>
+                        <button
+                          type="submit"
+                          name="proStatus"
+                          value={ProApprovalStatus.TRIAL}
+                          className="min-h-12 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                        >
+                          90 Gün Deneme
+                        </button>
+                        <button
+                          type="submit"
+                          name="proStatus"
+                          value={ProApprovalStatus.EXPIRED}
+                          className="min-h-12 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-muted transition hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                        >
+                          Basic&apos;e Düşür
+                        </button>
+                      </form>
                     </div>
                   </div>
 
-                  {/* Verify & Tier Actions */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <form action={toggleServiceVerification}>
-                      <input type="hidden" name="serviceId" value={sc.id} />
-                      <input
-                        type="hidden"
-                        name="nextVerified"
-                        value={String(!sc.isVerified)}
-                      />
-                      <button
-                        type="submit"
-                        className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-navy hover:border-electric"
-                      >
-                        {sc.isVerified ? "Onayı Kaldır" : "Servisi Onayla"}
-                      </button>
-                    </form>
-
-                    <form
-                      action={updateServiceProStatus}
-                      className="flex flex-wrap gap-2"
+                  {/* Manual PRO Date / Extension */}
+                  <form
+                    action={setManualProUntil}
+                    className="flex flex-wrap items-center gap-2 pt-1"
+                  >
+                    <input type="hidden" name="serviceId" value={sc.id} />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-navy">
+                      <CalendarPlus className="h-4 w-4 text-electric" />
+                      Manuel PRO / Uzatma:
+                    </span>
+                    <button
+                      type="submit"
+                      name="extendDays"
+                      value="30"
+                      className="min-h-10 rounded-lg border border-slate-200 bg-cloud px-3 text-xs font-bold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
                     >
-                      <input type="hidden" name="serviceId" value={sc.id} />
-                      <button
-                        type="submit"
-                        name="proStatus"
-                        value={ProApprovalStatus.ACTIVE}
-                        className="min-h-12 rounded-xl bg-digital-green px-4 text-xs font-bold text-white"
-                      >
-                        Pro Onayla
-                      </button>
-                      <button
-                        type="submit"
-                        name="proStatus"
-                        value={ProApprovalStatus.TRIAL}
-                        className="min-h-12 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-navy"
-                      >
-                        90 Gün Deneme
-                      </button>
-                      <button
-                        type="submit"
-                        name="proStatus"
-                        value={ProApprovalStatus.EXPIRED}
-                        className="min-h-12 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-muted hover:text-red-600"
-                      >
-                        Basic&apos;e Düşür
-                      </button>
-                    </form>
-                  </div>
+                      +30 Gün
+                    </button>
+                    <button
+                      type="submit"
+                      name="extendDays"
+                      value="90"
+                      className="min-h-10 rounded-lg border border-slate-200 bg-cloud px-3 text-xs font-bold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                    >
+                      +90 Gün
+                    </button>
+                    <input
+                      type="date"
+                      name="manualProUntil"
+                      className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-navy focus:border-electric focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-10 rounded-lg bg-electric px-3.5 text-xs font-bold text-white transition hover:bg-electric-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+                    >
+                      Tarihi Tanımla
+                    </button>
+                  </form>
                 </div>
-
-                {/* Manual PRO Date / Extension */}
-                <form
-                  action={setManualProUntil}
-                  className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3"
-                >
-                  <input type="hidden" name="serviceId" value={sc.id} />
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-navy">
-                    <CalendarPlus className="h-4 w-4 text-electric" />
-                    Manuel PRO / Uzatma:
-                  </span>
-                  <button
-                    type="submit"
-                    name="extendDays"
-                    value="30"
-                    className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-navy hover:border-electric"
-                  >
-                    +30 Gün
-                  </button>
-                  <button
-                    type="submit"
-                    name="extendDays"
-                    value="90"
-                    className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-navy hover:border-electric"
-                  >
-                    +90 Gün
-                  </button>
-                  <input
-                    type="date"
-                    name="manualProUntil"
-                    className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-navy"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-10 rounded-lg bg-electric px-3.5 text-xs font-bold text-white"
-                  >
-                    Tarihi Tanımla
-                  </button>
-                </form>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Insurance & Maintenance Categories Management (Full CRUD + Auto-Archive) */}

@@ -17,7 +17,6 @@ import {
   type SentReminderItem,
 } from "@/lib/maintenance-reminder";
 import { CountUp } from "@/components/bits/CountUp";
-import { ShinyText } from "@/components/bits/ShinyText";
 import {
   ServicePendingAlertBar,
   type PendingMessageAlert,
@@ -136,8 +135,7 @@ export function ServicePortalWorkspace({
     {
       id: "messages",
       label: "Müşteri & Vitrin",
-      hint: "Müşteri iletişimi ve vitrin yönetimi",
-      tags: ["Mesaj", "Yorum", "Kampanya", "Sigorta"],
+      hint: "Mesaj, yorum, kampanya & sigorta",
       icon: MessageSquare,
       badgeCount: pendingTotal,
       badgeTone: "red",
@@ -175,14 +173,14 @@ export function ServicePortalWorkspace({
 
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-digital-green">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-digital-green">
               <ShieldCheck className="h-3.5 w-3.5" />
               Güvenli Servis Terminali
-            </div>
-            <h1 className="mt-2 truncate text-xl font-extrabold sm:text-2xl">
+            </p>
+            <h1 className="mt-1.5 break-words text-xl font-extrabold sm:text-2xl">
               {serviceCenter ? serviceCenter.name : "Servis İşletmesi"}
             </h1>
-            <p className="mt-0.5 truncate text-xs text-slate-300 sm:text-sm">
+            <p className="mt-0.5 break-words text-xs text-slate-300 sm:text-sm">
               Yetkili: <strong className="text-white">{userFullName}</strong>
               {serviceCenter
                 ? ` • ${serviceCenter.district}, ${serviceCenter.city}`
@@ -202,7 +200,7 @@ export function ServicePortalWorkspace({
                 {serviceCenter.tier === "PRO" ? (
                   <>
                     <Sparkles className="h-3.5 w-3.5" />
-                    <ShinyText text="PRO PAKET" />
+                    <span>PRO PAKET</span>
                   </>
                 ) : (
                   <>
@@ -285,34 +283,17 @@ export function ServicePortalWorkspace({
                 )}
               </div>
 
-              <div className="mt-2.5">
-                <p className="text-sm font-extrabold leading-tight sm:text-[15px]">
+              <div className="mt-2.5 min-w-0">
+                <p className="break-words text-sm font-extrabold leading-tight sm:text-[15px]">
                   {btn.label}
                 </p>
-                {btn.tags ? (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {btn.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                          isActive
-                            ? "bg-white/20 text-white"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p
-                    className={`mt-0.5 truncate text-[11px] font-medium ${
-                      isActive ? "text-white/85" : "text-slate-muted"
-                    }`}
-                  >
-                    {btn.hint}
-                  </p>
-                )}
+                <p
+                  className={`mt-0.5 line-clamp-2 text-[11px] font-medium ${
+                    isActive ? "text-white/85" : "text-slate-muted"
+                  }`}
+                >
+                  {btn.hint}
+                </p>
               </div>
             </button>
           );
