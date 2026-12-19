@@ -7,6 +7,15 @@
 import { TR_PLATE_REGEX, VIN_ISO_REGEX } from "@/lib/format-validation";
 
 export type ScannerMode = "vin" | "plate";
+export type OcrSurfaceMode = "auto" | "paper" | "windshield";
+
+/**
+ * Strict character whitelists for Tesseract OCR:
+ * - VIN: excludes forbidden I, O, Q and all punctuation so 1/I, 0/O and glare marks never corrupt reads.
+ * - Plate: uppercase alphanumeric + space for Turkish license plates.
+ */
+export const VIN_TESSERACT_WHITELIST = "0123456789ABCDEFGHJKLMNPRSTUVWXYZ";
+export const PLATE_TESSERACT_WHITELIST = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ ";
 
 export interface ScanGuideBox {
   x: number;
@@ -16,14 +25,14 @@ export interface ScanGuideBox {
 }
 
 /**
- * Single-line horizontal strip for VIN capture: wide (92%) and thin (24%)
- * so Engine No above and Weight below on Turkish registrations stay outside.
+ * Single-line horizontal strip for VIN capture: wide (92%) and thin (18%)
+ * so Engine No above and Weight below on Turkish registrations (or glare on windshields) stay outside.
  */
 export const VIN_SCAN_GUIDE_BOX: ScanGuideBox = {
   x: 0.04,
-  y: 0.37,
+  y: 0.40,
   w: 0.92,
-  h: 0.24,
+  h: 0.18,
 };
 
 export const PLATE_SCAN_GUIDE_BOX: ScanGuideBox = {
@@ -367,16 +376,64 @@ export async function decodeVinFromBarcodeCanvas(
 
 export interface PreprocessedOcrCanvases {
   adaptiveCanvas: HTMLCanvasElement;
+  invertedAdaptiveCanvas: HTMLCanvasElement;
   contrastCanvas: HTMLCanvasElement;
+  invertedContrastCanvas: HTMLCanvasElement;
+  detectedDarkBackground: boolean;
   previewDataUrl: string;
 }
 
 /**
+ * Maps a normalized overlay guide box drawn over an `object-cover` <video> element
+ * onto the exact normalized (x, y, w, h) region inside the underlying video frame pixels.
+ */
+export function computeObjectCoverCropBox(
+  video: HTMLVideoElement,
+  guideBox: ScanGuideBox
+): ScanGuideBox {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const cw = video.clientWidth;
+  const ch = video.clientHeight;
+
+  if (!vw || !vh || !cw || !ch) {
+    return guideBox;
+  }
+
+  const videoRatio = vw / vh;
+  const containerRatio = cw / ch;
+
+  let visibleX = 0;
+  let visibleY = 0;
+  let visibleW = 1;
+  let visibleH = 1;
+
+  if (videoRatio > containerRatio) {
+    // Video is wider than container: left and right edges are cropped off
+    visibleW = containerRatio / videoRatio;
+    visibleX = (1 - visibleW) / 2;
+  } else if (videoRatio < containerRatio) {
+    // Video is taller than container: top and bottom edges are cropped off
+    visibleH = videoRatio / containerRatio;
+    visibleY = (1 - visibleH) / 2;
+  }
+
+  const x = Math.max(0, Math.min(1, visibleX + guideBox.x * visibleW));
+  const y = Math.max(0, Math.min(1, visibleY + guideBox.y * visibleH));
+  const w = Math.max(0.05, Math.min(1 - x, guideBox.w * visibleW));
+  const h = Math.max(0.05, Math.min(1 - y, guideBox.h * visibleH));
+
+  return { x, y, w, h };
+}
+
+/**
  * Crops the requested box (or full image if null), upscales for crisp glyphs,
- * and builds:
- * - `adaptiveCanvas`: Bradley-Roth local integral-image adaptive B/W thresholding
- *   that eliminates partial phone shadows across VIN lines
- * - `contrastCanvas`: grayscale with 5%-95% contrast stretch fallback
+ * and builds both light-paper and dark-windshield (inverted) preprocessed canvases:
+ * - `adaptiveCanvas`: Bradley-Roth local adaptive B/W (dark text on light paper)
+ * - `invertedAdaptiveCanvas`: inverted local adaptive B/W (silver/white text on dark windshield/plate)
+ * - `contrastCanvas`: grayscale with 2%-98% glare-clipping contrast stretch
+ * - `invertedContrastCanvas`: inverted grayscale contrast stretch fallback
+ * - `detectedDarkBackground`: true when average luminance < 118
  */
 export function buildPreprocessedOcrCanvases(
   source: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement,
@@ -415,12 +472,22 @@ export function buildPreprocessedOcrCanvases(
   contrastCanvas.height = targetH;
   const cCtx = contrastCanvas.getContext("2d", { willReadFrequently: true });
 
+  const invertedContrastCanvas = document.createElement("canvas");
+  invertedContrastCanvas.width = targetW;
+  invertedContrastCanvas.height = targetH;
+  const icCtx = invertedContrastCanvas.getContext("2d", { willReadFrequently: true });
+
   const adaptiveCanvas = document.createElement("canvas");
   adaptiveCanvas.width = targetW;
   adaptiveCanvas.height = targetH;
   const aCtx = adaptiveCanvas.getContext("2d", { willReadFrequently: true });
 
-  if (cCtx && aCtx) {
+  const invertedAdaptiveCanvas = document.createElement("canvas");
+  invertedAdaptiveCanvas.width = targetW;
+  invertedAdaptiveCanvas.height = targetH;
+  const iaCtx = invertedAdaptiveCanvas.getContext("2d", { willReadFrequently: true });
+
+  if (cCtx && icCtx && aCtx && iaCtx) {
     cCtx.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
     const previewDataUrl = contrastCanvas.toDataURL("image/jpeg", 0.78);
 
@@ -429,6 +496,7 @@ export function buildPreprocessedOcrCanvases(
     const totalPixels = targetW * targetH;
     const gray = new Uint8Array(totalPixels);
     const hist = new Uint32Array(256);
+    let lumSum = 0;
 
     for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
       const lum = Math.round(
@@ -436,9 +504,13 @@ export function buildPreprocessedOcrCanvases(
       );
       gray[i] = lum;
       hist[lum]++;
+      lumSum += lum;
     }
 
-    // 1. Bradley-Roth Integral Image Local Adaptive Thresholding (removes phone shadows)
+    const avgLum = lumSum / Math.max(1, totalPixels);
+    const detectedDarkBackground = avgLum < 118;
+
+    // 1. Shared integral image for Bradley-Roth local adaptive thresholding
     const integral = new Float64Array(totalPixels);
     for (let y = 0; y < targetH; y++) {
       let rowSum = 0;
@@ -453,7 +525,10 @@ export function buildPreprocessedOcrCanvases(
     const radius = Math.max(12, Math.min(28, Math.round(targetH * 0.12)));
     const adaptImg = aCtx.createImageData(targetW, targetH);
     const adaptPixels = adaptImg.data;
-    const thresholdFactor = 0.88;
+    const invAdaptImg = iaCtx.createImageData(targetW, targetH);
+    const invAdaptPixels = invAdaptImg.data;
+    const darkTextFactor = 0.88;
+    const lightTextFactor = 1.12;
 
     for (let y = 0; y < targetH; y++) {
       const y1 = Math.max(0, y - radius);
@@ -472,19 +547,29 @@ export function buildPreprocessedOcrCanvases(
           (y1 > 0 && x1 > 0 ? integral[(y1 - 1) * targetW + (x1 - 1)] : 0);
 
         const idx = rowOffset + x;
-        const val = gray[idx] * count < sum * thresholdFactor ? 0 : 255;
         const p = idx * 4;
+
+        // Paper mode: dark glyphs become black (0), light paper becomes white (255)
+        const val = gray[idx] * count < sum * darkTextFactor ? 0 : 255;
         adaptPixels[p] = val;
         adaptPixels[p + 1] = val;
         adaptPixels[p + 2] = val;
         adaptPixels[p + 3] = 255;
+
+        // Windshield mode: bright/silver glyphs on dark glass become black (0), dark glass becomes white (255)
+        const invVal = gray[idx] * count > sum * lightTextFactor ? 0 : 255;
+        invAdaptPixels[p] = invVal;
+        invAdaptPixels[p + 1] = invVal;
+        invAdaptPixels[p + 2] = invVal;
+        invAdaptPixels[p + 3] = 255;
       }
     }
     aCtx.putImageData(adaptImg, 0, 0);
+    iaCtx.putImageData(invAdaptImg, 0, 0);
 
-    // 2. Grayscale contrast stretch (5%-95%) for fallback pass
-    const lowTarget = Math.floor(totalPixels * 0.05);
-    const highTarget = Math.floor(totalPixels * 0.95);
+    // 2. Grayscale contrast stretch (2%-98%) to suppress specular windshield glare
+    const lowTarget = Math.floor(totalPixels * 0.02);
+    const highTarget = Math.floor(totalPixels * 0.98);
     let cum = 0;
     let pLow = 0;
     let pHigh = 255;
@@ -506,6 +591,9 @@ export function buildPreprocessedOcrCanvases(
     }
 
     const span = Math.max(16, pHigh - pLow);
+    const invImgData = icCtx.createImageData(targetW, targetH);
+    const invPixels = invImgData.data;
+
     for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
       const stretched = Math.max(
         0,
@@ -514,15 +602,32 @@ export function buildPreprocessedOcrCanvases(
       pixels[p] = stretched;
       pixels[p + 1] = stretched;
       pixels[p + 2] = stretched;
+
+      const inverted = 255 - stretched;
+      invPixels[p] = inverted;
+      invPixels[p + 1] = inverted;
+      invPixels[p + 2] = inverted;
+      invPixels[p + 3] = 255;
     }
     cCtx.putImageData(imgData, 0, 0);
+    icCtx.putImageData(invImgData, 0, 0);
 
-    return { adaptiveCanvas, contrastCanvas, previewDataUrl };
+    return {
+      adaptiveCanvas,
+      invertedAdaptiveCanvas,
+      contrastCanvas,
+      invertedContrastCanvas,
+      detectedDarkBackground,
+      previewDataUrl,
+    };
   }
 
   return {
     adaptiveCanvas,
+    invertedAdaptiveCanvas,
     contrastCanvas,
+    invertedContrastCanvas,
+    detectedDarkBackground: false,
     previewDataUrl: "",
   };
 }

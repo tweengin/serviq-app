@@ -5,12 +5,14 @@ import {
   Barcode,
   Camera,
   Check,
+  CheckCircle2,
   Flashlight,
   ImagePlus,
   Move,
   ScanLine,
   ShieldCheck,
   StopCircle,
+  SunMoon,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -23,12 +25,17 @@ import {
 } from "@/lib/format-validation";
 import {
   buildPreprocessedOcrCanvases,
+  computeObjectCoverCropBox,
   decodeVinFromBarcodeCanvas,
   extractBestVinAndPlate,
+  type OcrSurfaceMode,
+  passesIso3779CheckDigit,
   PLATE_SCAN_GUIDE_BOX,
+  PLATE_TESSERACT_WHITELIST,
   type ScanGuideBox,
   type ScannerMode,
   VIN_SCAN_GUIDE_BOX,
+  VIN_TESSERACT_WHITELIST,
 } from "@/lib/vin-ocr-engine";
 
 interface ExtendedTrackCapabilities extends MediaTrackCapabilities {
@@ -55,13 +62,33 @@ const CROP_PRESETS: Array<{ label: string; w: number; h: number }> = [
   { label: "Geniş", w: 0.94, h: 0.26 },
 ];
 
+const SURFACE_MODE_LABELS: Record<OcrSurfaceMode, string> = {
+  auto: "Oto",
+  windshield: "Ön Cam",
+  paper: "Ruhsat",
+};
+
+const SURFACE_MODE_ORDER: OcrSurfaceMode[] = ["auto", "windshield", "paper"];
+
+type TesseractWorkerLike = {
+  setParameters: (params: Record<string, unknown>) => Promise<unknown>;
+  recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>;
+  terminate: () => Promise<unknown>;
+};
+
 export function CameraOcrScanner({
   onOpenSession,
   showDevHint = false,
 }: CameraOcrScannerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const barcodeBusyRef = useRef(false);
+  const ocrWorkerRef = useRef<TesseractWorkerLike | null>(null);
+  const liveOcrBusyRef = useRef(false);
+  const voteMapRef = useRef<Map<string, number>>(new Map());
+  const cameraActiveRef = useRef(false);
+  const autoLockedRef = useRef(false);
+  const ocrBusyRef = useRef(false);
+  const autoCloseTimerRef = useRef<number | null>(null);
 
   const cropStageRef = useRef<HTMLDivElement | null>(null);
   const cropImgRef = useRef<HTMLImageElement | null>(null);
@@ -74,8 +101,11 @@ export function CameraOcrScanner({
   } | null>(null);
 
   const [scanMode, setScanMode] = useState<ScannerMode>("vin");
+  const [surfaceMode, setSurfaceMode] = useState<OcrSurfaceMode>("auto");
+  const surfaceModeRef = useRef<OcrSurfaceMode>("auto");
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
+  const [liveScanning, setLiveScanning] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -95,12 +125,25 @@ export function CameraOcrScanner({
   });
 
   const [barcodeFlash, setBarcodeFlash] = useState(false);
+  const [scanConfirmed, setScanConfirmed] = useState<{
+    kind: "vin" | "plate";
+    value: string;
+    via: string;
+  } | null>(null);
   const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [vinInput, setVinInput] = useState("");
   const [plateInput, setPlateInput] = useState("");
+
+  useEffect(() => {
+    surfaceModeRef.current = surfaceMode;
+  }, [surfaceMode]);
+
+  useEffect(() => {
+    ocrBusyRef.current = ocrBusy;
+  }, [ocrBusy]);
 
   const activeGuideBox =
     scanMode === "vin" ? VIN_SCAN_GUIDE_BOX : PLATE_SCAN_GUIDE_BOX;
@@ -113,6 +156,15 @@ export function CameraOcrScanner({
   }, []);
 
   const stopCamera = useCallback(() => {
+    if (autoCloseTimerRef.current !== null) {
+      window.clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = null;
+    }
+    cameraActiveRef.current = false;
+    autoLockedRef.current = false;
+    voteMapRef.current.clear();
+    setLiveScanning(false);
+
     if (videoRef.current) {
       videoRef.current.pause();
       videoRef.current.srcObject = null;
@@ -128,9 +180,60 @@ export function CameraOcrScanner({
     setZoom2x(false);
   }, []);
 
+  const commitAutoDetected = useCallback(
+    (payload: {
+      kind: "vin" | "plate";
+      value: string;
+      via: string;
+      previewUrl?: string | null;
+      closeCamera?: boolean;
+    }) => {
+      if (payload.kind === "vin") {
+        setVinInput(payload.value);
+      } else {
+        setPlateInput(payload.value);
+      }
+      setScanConfirmed({
+        kind: payload.kind,
+        value: payload.value,
+        via: payload.via,
+      });
+      if (payload.previewUrl !== undefined) {
+        setCropPreviewUrl(payload.previewUrl);
+      }
+      setBarcodeFlash(true);
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate([50, 35, 70]);
+      }
+      setOcrStatus(
+        payload.kind === "vin"
+          ? `Şase okundu (${payload.via}) ✓ Alt alana aktarıldı, kontrol edip oturumu açabilirsiniz.`
+          : `Plaka okundu (${payload.via}) ✓ Alt alana aktarıldı, kontrol edip oturumu açabilirsiniz.`
+      );
+
+      if (payload.closeCamera) {
+        autoLockedRef.current = true;
+        if (autoCloseTimerRef.current !== null) {
+          window.clearTimeout(autoCloseTimerRef.current);
+        }
+        autoCloseTimerRef.current = window.setTimeout(() => {
+          setBarcodeFlash(false);
+          stopCamera();
+        }, 350);
+      } else {
+        window.setTimeout(() => setBarcodeFlash(false), 350);
+      }
+    },
+    [stopCamera]
+  );
+
   useEffect(() => {
     const videoEl = videoRef.current;
     return () => {
+      if (autoCloseTimerRef.current !== null) {
+        window.clearTimeout(autoCloseTimerRef.current);
+      }
+      cameraActiveRef.current = false;
       if (videoEl) {
         videoEl.pause();
         videoEl.srcObject = null;
@@ -138,6 +241,11 @@ export function CameraOcrScanner({
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
+      }
+      if (ocrWorkerRef.current) {
+        const w = ocrWorkerRef.current;
+        ocrWorkerRef.current = null;
+        void w.terminate();
       }
     };
   }, []);
@@ -161,54 +269,208 @@ export function CameraOcrScanner({
     void video.play().catch(() => {});
   }, [cameraActive]);
 
-  // Live barcode scanner loop while camera is open in VIN mode
+  // Live auto-capturing Barcode + Warm Tesseract OCR loop while camera is open
   useEffect(() => {
-    if (!cameraActive || scanMode !== "vin" || ocrBusy) return;
+    if (!cameraActive) return;
 
-    const timer = window.setInterval(async () => {
-      if (barcodeBusyRef.current || !videoRef.current) return;
-      const video = videoRef.current;
-      if (!video.videoWidth || !video.videoHeight) return;
+    let cancelled = false;
+    let intervalId: number | null = null;
+    voteMapRef.current.clear();
+    autoLockedRef.current = false;
 
-      barcodeBusyRef.current = true;
-      try {
-        const vw = video.videoWidth;
-        const vh = video.videoHeight;
-        const sx = Math.round(vw * VIN_SCAN_GUIDE_BOX.x);
-        const sy = Math.round(vh * VIN_SCAN_GUIDE_BOX.y);
-        const sw = Math.max(120, Math.round(vw * VIN_SCAN_GUIDE_BOX.w));
-        const sh = Math.max(60, Math.round(vh * VIN_SCAN_GUIDE_BOX.h));
+    const guideBox =
+      scanMode === "vin" ? VIN_SCAN_GUIDE_BOX : PLATE_SCAN_GUIDE_BOX;
 
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.min(1000, sw);
-        canvas.height = Math.max(80, Math.round((sh / sw) * canvas.width));
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) return;
-
-        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-        const hit = await decodeVinFromBarcodeCanvas(canvas);
-        if (hit?.vin) {
-          setBarcodeFlash(true);
-          if (typeof navigator.vibrate === "function") {
-            navigator.vibrate(70);
+    async function bootLiveScanner() {
+      // Prepare single warm Tesseract worker for the entire camera session
+      if (!ocrWorkerRef.current) {
+        try {
+          const { createWorker } = await import("tesseract.js");
+          const worker = (await createWorker("eng")) as unknown as TesseractWorkerLike;
+          if (cancelled) {
+            void worker.terminate();
+            return;
           }
-          setVinInput(hit.vin);
-          setCropPreviewUrl(null);
-          setOcrStatus(
-            `Barkoddan (${hit.format}) şase anında okundu ✓ Doğrulayıp iş emrini açabilirsiniz.`
-          );
-          setTimeout(() => {
-            setBarcodeFlash(false);
-            stopCamera();
-          }, 220);
+          ocrWorkerRef.current = worker;
+        } catch {
+          // Barcode scanner can still work even if Tesseract worker fails to load
         }
-      } finally {
-        barcodeBusyRef.current = false;
       }
-    }, 400);
 
-    return () => window.clearInterval(timer);
-  }, [cameraActive, scanMode, ocrBusy, stopCamera]);
+      if (ocrWorkerRef.current && !cancelled) {
+        try {
+          const { PSM } = await import("tesseract.js");
+          await ocrWorkerRef.current.setParameters({
+            tessedit_char_whitelist:
+              scanMode === "vin"
+                ? VIN_TESSERACT_WHITELIST
+                : PLATE_TESSERACT_WHITELIST,
+            tessedit_pageseg_mode:
+              scanMode === "vin" ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT,
+          });
+        } catch {
+          // Keep scanning
+        }
+      }
+
+      if (cancelled || !cameraActiveRef.current) return;
+      setLiveScanning(true);
+
+      intervalId = window.setInterval(async () => {
+        if (
+          cancelled ||
+          autoLockedRef.current ||
+          !cameraActiveRef.current ||
+          ocrBusyRef.current ||
+          liveOcrBusyRef.current ||
+          !videoRef.current
+        ) {
+          return;
+        }
+
+        const video = videoRef.current;
+        if (!video.videoWidth || !video.videoHeight) return;
+
+        liveOcrBusyRef.current = true;
+        try {
+          const actualCrop = computeObjectCoverCropBox(video, guideBox);
+          const {
+            adaptiveCanvas,
+            invertedAdaptiveCanvas,
+            contrastCanvas,
+            invertedContrastCanvas,
+            detectedDarkBackground,
+            previewDataUrl,
+          } = buildPreprocessedOcrCanvases(video, actualCrop);
+
+          if (cancelled || autoLockedRef.current || !cameraActiveRef.current) {
+            return;
+          }
+
+          // 1. Fast barcode check in VIN mode (tries both normal and inverted strips)
+          if (scanMode === "vin") {
+            const barcodeHit =
+              (await decodeVinFromBarcodeCanvas(contrastCanvas)) ??
+              (await decodeVinFromBarcodeCanvas(invertedContrastCanvas));
+            if (barcodeHit?.vin && !cancelled && !autoLockedRef.current) {
+              commitAutoDetected({
+                kind: "vin",
+                value: barcodeHit.vin,
+                via: `Barkod ${barcodeHit.format}`,
+                previewUrl: previewDataUrl,
+                closeCamera: true,
+              });
+              return;
+            }
+          }
+
+          // 2. Warm Tesseract OCR on the ROI strip
+          const worker = ocrWorkerRef.current;
+          if (!worker || cancelled || autoLockedRef.current) return;
+
+          const modeSetting = surfaceModeRef.current;
+          const preferInverted =
+            modeSetting === "windshield" ||
+            (modeSetting === "auto" && detectedDarkBackground);
+
+          const primaryCanvas = preferInverted
+            ? invertedAdaptiveCanvas
+            : adaptiveCanvas;
+          const fallbackCanvas = preferInverted
+            ? invertedContrastCanvas
+            : contrastCanvas;
+
+          const pass1 = await worker.recognize(primaryCanvas);
+          if (cancelled || autoLockedRef.current || !cameraActiveRef.current) {
+            return;
+          }
+
+          let extracted = extractBestVinAndPlate(pass1.data.text, scanMode);
+
+          if (
+            (scanMode === "vin" && !extracted.vin) ||
+            (scanMode === "plate" && !extracted.plate)
+          ) {
+            const pass2 = await worker.recognize(fallbackCanvas);
+            if (cancelled || autoLockedRef.current || !cameraActiveRef.current) {
+              return;
+            }
+            extracted = extractBestVinAndPlate(
+              `${pass1.data.text}\n${pass2.data.text}`,
+              scanMode
+            );
+          }
+
+          const surfaceLabel = preferInverted ? "Ön Cam Modu" : "Ruhsat Modu";
+
+          if (scanMode === "vin" && extracted.vin) {
+            const vin = extracted.vin;
+            const isoValid = passesIso3779CheckDigit(vin);
+            const nextVotes = (voteMapRef.current.get(vin) ?? 0) + 1;
+            voteMapRef.current.set(vin, nextVotes);
+
+            if (isoValid || nextVotes >= 2) {
+              commitAutoDetected({
+                kind: "vin",
+                value: vin,
+                via: isoValid ? `ISO Doğrulamalı • ${surfaceLabel}` : `2 Kare Onaylı • ${surfaceLabel}`,
+                previewUrl: previewDataUrl,
+                closeCamera: true,
+              });
+            } else {
+              setOcrStatus(
+                `Aday şase yakalandı, doğrulanıyor (1/2)... Lütfen telefonu sabit tutun.`
+              );
+            }
+          } else if (scanMode === "plate" && extracted.plate) {
+            const plate = extracted.plate;
+            const nextVotes = (voteMapRef.current.get(plate) ?? 0) + 1;
+            voteMapRef.current.set(plate, nextVotes);
+
+            if (nextVotes >= 2) {
+              commitAutoDetected({
+                kind: "plate",
+                value: plate,
+                via: "2 Kare Onaylı",
+                previewUrl: previewDataUrl,
+                closeCamera: true,
+              });
+            } else {
+              setOcrStatus(
+                `Plaka yakalandı (${plate}), doğrulanıyor (1/2)...`
+              );
+            }
+          }
+        } catch {
+          // Ignore single frame errors during live scan
+        } finally {
+          liveOcrBusyRef.current = false;
+        }
+      }, 550);
+    }
+
+    void bootLiveScanner();
+
+    return () => {
+      cancelled = true;
+      setLiveScanning(false);
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+      }
+      if (ocrWorkerRef.current) {
+        const w = ocrWorkerRef.current;
+        ocrWorkerRef.current = null;
+        void w.terminate();
+      }
+    };
+  }, [cameraActive, scanMode, commitAutoDetected]);
+
+  function cycleSurfaceMode() {
+    setSurfaceMode((prev) => {
+      const idx = SURFACE_MODE_ORDER.indexOf(prev);
+      return SURFACE_MODE_ORDER[(idx + 1) % SURFACE_MODE_ORDER.length];
+    });
+  }
 
   async function toggleTorch() {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -250,6 +512,7 @@ export function CameraOcrScanner({
 
     setError(null);
     setOcrStatus(null);
+    setScanConfirmed(null);
     setCropPreviewUrl(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -270,6 +533,7 @@ export function CameraOcrScanner({
         audio: false,
       });
       streamRef.current = stream;
+      cameraActiveRef.current = true;
       setCameraActive(true);
 
       const track = stream.getVideoTracks()[0];
@@ -310,29 +574,42 @@ export function CameraOcrScanner({
   ) {
     setOcrBusy(true);
     setError(null);
+    setScanConfirmed(null);
     setOcrStatus(
       scanMode === "vin"
-        ? "Gölge giderici ve tek satır akıllı şase OCR çalışıyor..."
+        ? "Gölge & yansıma gidericiyle tek satır şase OCR çalışıyor..."
         : "Plaka OCR okunuyor (cihaz içi)..."
     );
 
     try {
-      // Preprocess strictly the chosen region using Bradley-Roth adaptive thresholding
-      const { adaptiveCanvas, contrastCanvas, previewDataUrl } =
-        buildPreprocessedOcrCanvases(source, cropRegion);
+      // Preprocess strictly the chosen region for both paper & dark windshield surfaces
+      const {
+        adaptiveCanvas,
+        invertedAdaptiveCanvas,
+        contrastCanvas,
+        invertedContrastCanvas,
+        detectedDarkBackground,
+        previewDataUrl,
+      } = buildPreprocessedOcrCanvases(source, cropRegion);
 
       if (previewDataUrl) {
         setCropPreviewUrl(previewDataUrl);
       }
 
-      // Fast barcode attempt on the high-contrast strip in VIN mode
+      // Fast barcode attempt on both normal and inverted high-contrast strips in VIN mode
       if (scanMode === "vin") {
-        const barcodeHit = await decodeVinFromBarcodeCanvas(contrastCanvas);
+        const barcodeHit =
+          (await decodeVinFromBarcodeCanvas(contrastCanvas)) ??
+          (await decodeVinFromBarcodeCanvas(invertedContrastCanvas));
         if (barcodeHit?.vin) {
-          setVinInput(barcodeHit.vin);
-          setOcrStatus(
-            `Barkoddan (${barcodeHit.format}) şase okundu ✓ Doğrulayıp iş emrini açabilirsiniz.`
-          );
+          clearPhotoCropper();
+          commitAutoDetected({
+            kind: "vin",
+            value: barcodeHit.vin,
+            via: `Barkod ${barcodeHit.format}`,
+            previewUrl: previewDataUrl,
+            closeCamera: false,
+          });
           return;
         }
       }
@@ -341,46 +618,74 @@ export function CameraOcrScanner({
       const worker = await createWorker("eng");
       try {
         await worker.setParameters({
-          tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()./:- ",
+          tessedit_char_whitelist:
+            scanMode === "vin"
+              ? VIN_TESSERACT_WHITELIST
+              : PLATE_TESSERACT_WHITELIST,
           tessedit_pageseg_mode:
             scanMode === "vin" ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT,
         });
 
-        const pass1 = await worker.recognize(adaptiveCanvas);
-        let extracted = extractBestVinAndPlate(pass1.data.text, scanMode);
+        const preferInverted =
+          surfaceMode === "windshield" ||
+          (surfaceMode === "auto" && detectedDarkBackground);
 
-        // Pass 2 fallback with grayscale stretched canvas & block segmentation
+        const primaryCanvas = preferInverted
+          ? invertedAdaptiveCanvas
+          : adaptiveCanvas;
+        const secondaryCanvas = preferInverted
+          ? invertedContrastCanvas
+          : contrastCanvas;
+        const alternateAdaptive = preferInverted
+          ? adaptiveCanvas
+          : invertedAdaptiveCanvas;
+
+        const pass1 = await worker.recognize(primaryCanvas);
+        let combinedText = pass1.data.text;
+        let extracted = extractBestVinAndPlate(combinedText, scanMode);
+
+        // Pass 2: high-contrast grayscale stretch (glare-clipped)
         if (
           (scanMode === "vin" && !extracted.vin) ||
           (scanMode === "plate" && !extracted.plate)
         ) {
-          await worker.setParameters({
-            tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()./:- ",
-            tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
-          });
-          const pass2 = await worker.recognize(contrastCanvas);
-          extracted = extractBestVinAndPlate(
-            `${pass1.data.text}\n${pass2.data.text}`,
-            scanMode
-          );
+          const pass2 = await worker.recognize(secondaryCanvas);
+          combinedText = `${combinedText}\n${pass2.data.text}`;
+          extracted = extractBestVinAndPlate(combinedText, scanMode);
+        }
+
+        // Pass 3: opposite polarity (handles wrongly detected light/dark surface)
+        if (
+          (scanMode === "vin" && !extracted.vin) ||
+          (scanMode === "plate" && !extracted.plate)
+        ) {
+          const pass3 = await worker.recognize(alternateAdaptive);
+          combinedText = `${combinedText}\n${pass3.data.text}`;
+          extracted = extractBestVinAndPlate(combinedText, scanMode);
         }
 
         if (extracted.vin) {
-          setVinInput(extracted.vin);
           clearPhotoCropper();
-          setOcrStatus(
-            "Şase doğrulandı ✓ Kontrol edip iş emrini açabilirsiniz."
-          );
+          commitAutoDetected({
+            kind: "vin",
+            value: extracted.vin,
+            via: preferInverted ? "Ön Cam / Ters Renk" : "Ruhsat / Tek Satır",
+            previewUrl: previewDataUrl,
+            closeCamera: false,
+          });
         } else if (extracted.plate) {
-          setPlateInput(extracted.plate);
           clearPhotoCropper();
-          setOcrStatus(
-            "Plaka okundu ✓ Kontrol edip iş emrini açabilirsiniz."
-          );
+          commitAutoDetected({
+            kind: "plate",
+            value: extracted.plate,
+            via: "Plaka OCR",
+            previewUrl: previewDataUrl,
+            closeCamera: false,
+          });
         } else {
           setOcrStatus(
             scanMode === "vin"
-              ? "Şase net okunamadı. Kutuyu yalnızca 17 haneli şase satırının üstüne kaydırıp tekrar deneyin veya elle yazın."
+              ? "Şase net okunamadı. Ön camdaki yansımayı azaltıp \"Ön Cam\" modunu deneyin veya şase satırını seçip tekrar okutun."
               : "Plaka net okunamadı. Geniş çerçeveye ortalayıp tekrar deneyin."
           );
         }
@@ -406,6 +711,7 @@ export function CameraOcrScanner({
       return;
     }
 
+    const actualCrop = computeObjectCoverCropBox(video, activeGuideBox);
     const rawCanvas = document.createElement("canvas");
     rawCanvas.width = video.videoWidth;
     rawCanvas.height = video.videoHeight;
@@ -414,7 +720,7 @@ export function CameraOcrScanner({
 
     ctx.drawImage(video, 0, 0, rawCanvas.width, rawCanvas.height);
     stopCamera();
-    await runSmartScan(rawCanvas, activeGuideBox);
+    await runSmartScan(rawCanvas, actualCrop);
   }
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -549,6 +855,7 @@ export function CameraOcrScanner({
         // Zero-Knowledge wipe
         setVinInput("");
         setPlateInput("");
+        setScanConfirmed(null);
         setCropPreviewUrl(null);
         clearPhotoCropper();
         setOcrStatus(null);
@@ -724,20 +1031,45 @@ export function CameraOcrScanner({
             />
 
             {/* Top Workshop Controls */}
-            <div className="absolute inset-x-3 top-2.5 flex items-center justify-between gap-2">
+            <div className="absolute inset-x-3 top-2.5 flex flex-wrap items-center justify-between gap-1.5">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-navy/85 px-3 py-1 text-[11px] font-bold text-white backdrop-blur">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-digital-green" />
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    liveScanning
+                      ? "animate-pulse bg-digital-green"
+                      : "bg-amber-warn"
+                  }`}
+                />
                 {scanMode === "vin"
-                  ? "Tek Satır Şase Şeridi"
-                  : "Geniş Plaka Çerçevesi"}
+                  ? liveScanning
+                    ? "Otomatik Şase Taranıyor..."
+                    : "Hazırlanıyor..."
+                  : liveScanning
+                    ? "Otomatik Plaka Taranıyor..."
+                    : "Hazırlanıyor..."}
               </span>
 
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={cycleSurfaceMode}
+                  title="Yüzey modu: Oto / Ön Cam / Ruhsat"
+                  className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold backdrop-blur transition ${
+                    surfaceMode === "windshield"
+                      ? "bg-electric text-white"
+                      : surfaceMode === "paper"
+                        ? "bg-white text-navy"
+                        : "bg-navy/85 text-white hover:bg-navy"
+                  }`}
+                >
+                  <SunMoon className="h-4 w-4" />
+                  {SURFACE_MODE_LABELS[surfaceMode]}
+                </button>
                 {torchSupported && (
                   <button
                     type="button"
                     onClick={toggleTorch}
-                    className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-xs font-extrabold backdrop-blur transition ${
+                    className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold backdrop-blur transition ${
                       torchOn
                         ? "bg-amber-warn text-white"
                         : "bg-navy/85 text-white hover:bg-navy"
@@ -751,7 +1083,7 @@ export function CameraOcrScanner({
                   <button
                     type="button"
                     onClick={toggleZoom}
-                    className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-xs font-extrabold backdrop-blur transition ${
+                    className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold backdrop-blur transition ${
                       zoom2x
                         ? "bg-electric text-white"
                         : "bg-navy/85 text-white hover:bg-navy"
@@ -775,14 +1107,14 @@ export function CameraOcrScanner({
                 }}
                 className={`absolute rounded-xl border-2 transition-colors ${
                   barcodeFlash
-                    ? "border-digital-green bg-digital-green/15"
+                    ? "border-digital-green bg-digital-green/20"
                     : "border-amber-warn/95"
                 } shadow-[0_0_0_9999px_rgba(16,26,43,0.48)]`}
               >
                 <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-navy/90 px-3 py-0.5 text-[10px] font-extrabold text-white">
                   {scanMode === "vin"
-                    ? "Yalnızca 17 haneli şase satırını içine alın"
-                    : "Plakayı kutuya ortalayın"}
+                    ? "17 haneli şaseyi şeride hizalayın — görünce otomatik okur"
+                    : "Plakayı kutuya ortalayın — görünce otomatik okur"}
                 </span>
               </div>
             </div>
@@ -869,7 +1201,36 @@ export function CameraOcrScanner({
         </div>
       )}
 
-      {ocrStatus && (
+      {scanConfirmed && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-digital-green bg-digital-green/10 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-digital-green" />
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-navy">
+                {scanConfirmed.kind === "vin"
+                  ? "Şase Okundu ✓"
+                  : "Plaka Okundu ✓"}{" "}
+                <span className="font-normal text-slate-muted">
+                  ({scanConfirmed.via})
+                </span>
+              </p>
+              <p className="truncate font-mono text-sm font-extrabold tracking-wide text-navy">
+                {scanConfirmed.value}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setScanConfirmed(null)}
+            aria-label="Kapat"
+            className="shrink-0 rounded-lg p-1 text-slate-muted hover:bg-white hover:text-navy"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {ocrStatus && !scanConfirmed && (
         <div className="mt-3 rounded-xl border border-electric/20 bg-electric/5 px-4 py-2.5 text-xs font-semibold text-navy">
           {ocrStatus}
         </div>
