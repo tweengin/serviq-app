@@ -631,3 +631,57 @@ export function buildPreprocessedOcrCanvases(
     previewDataUrl: "",
   };
 }
+
+/**
+ * Crops the requested region (if provided), resizes down to maxWidth (default 1280px),
+ * and encodes as a compact JPEG for fast server-side NVIDIA NIM OCR uploads.
+ */
+export function buildOptimizedOcrJpeg(
+  source: HTMLCanvasElement | HTMLImageElement | HTMLVideoElement,
+  cropRegion: ScanGuideBox | null,
+  maxWidth = 1280,
+  quality = 0.82
+): { base64: string; dataUrl: string; width: number; height: number } | null {
+  const srcW =
+    source instanceof HTMLVideoElement
+      ? source.videoWidth
+      : source instanceof HTMLImageElement
+        ? source.naturalWidth || source.width
+        : source.width;
+  const srcH =
+    source instanceof HTMLVideoElement
+      ? source.videoHeight
+      : source instanceof HTMLImageElement
+        ? source.naturalHeight || source.height
+        : source.height;
+
+  if (!srcW || !srcH) return null;
+
+  const region = cropRegion ?? { x: 0, y: 0, w: 1, h: 1 };
+  const sx = Math.max(0, Math.min(srcW - 1, Math.round(region.x * srcW)));
+  const sy = Math.max(0, Math.min(srcH - 1, Math.round(region.y * srcH)));
+  const sw = Math.max(1, Math.min(srcW - sx, Math.round(region.w * srcW)));
+  const sh = Math.max(1, Math.min(srcH - sy, Math.round(region.h * srcH)));
+
+  const scale = sw > maxWidth ? maxWidth / sw : 1;
+  const targetW = Math.max(1, Math.round(sw * scale));
+  const targetH = Math.max(1, Math.round(sh * scale));
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = targetW;
+  outCanvas.height = targetH;
+  const ctx = outCanvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+  const dataUrl = outCanvas.toDataURL("image/jpeg", quality);
+  const commaIdx = dataUrl.indexOf(",");
+  if (commaIdx === -1) return null;
+  const base64 = dataUrl.slice(commaIdx + 1);
+  if (!base64) return null;
+
+  return { base64, dataUrl, width: targetW, height: targetH };
+}

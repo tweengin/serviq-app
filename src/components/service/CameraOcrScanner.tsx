@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Barcode,
   Camera,
   Check,
@@ -24,6 +25,7 @@ import {
   sanitizePlateInput,
 } from "@/lib/format-validation";
 import {
+  buildOptimizedOcrJpeg,
   buildPreprocessedOcrCanvases,
   computeObjectCoverCropBox,
   decodeVinFromBarcodeCanvas,
@@ -568,6 +570,53 @@ export function CameraOcrScanner({
     }
   }
 
+  async function tryNvidiaOcr(
+    source: HTMLCanvasElement | HTMLImageElement,
+    cropRegion: ScanGuideBox | null
+  ): Promise<{ value: string; via: string } | null> {
+    const optimized = buildOptimizedOcrJpeg(source, cropRegion, 1280, 0.82);
+    if (!optimized) return null;
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await fetch("/api/ocr/nvidia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: scanMode,
+          imageBase64: optimized.base64,
+        }),
+        signal: controller.signal,
+      });
+
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        value?: string;
+        source?: string;
+      } | null;
+
+      if (!res.ok || !json?.success || !json.value) {
+        return null;
+      }
+
+      const cleanedValue =
+        scanMode === "vin"
+          ? normalizeVinInput(json.value)
+          : sanitizePlateInput(json.value);
+
+      if (!cleanedValue) return null;
+      return {
+        value: cleanedValue,
+        via: json.source === "gemini" ? "Gemini AI" : "NVIDIA AI",
+      };
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }
+
   async function runSmartScan(
     source: HTMLCanvasElement | HTMLImageElement,
     cropRegion: ScanGuideBox | null
@@ -577,12 +626,12 @@ export function CameraOcrScanner({
     setScanConfirmed(null);
     setOcrStatus(
       scanMode === "vin"
-        ? "Gölge & yansıma gidericiyle tek satır şase OCR çalışıyor..."
-        : "Plaka OCR okunuyor (cihaz içi)..."
+        ? "Yüksek doğruluklu OCR (NVIDIA / Gemini AI) çalışıyor..."
+        : "Plaka yüksek doğruluklu OCR (NVIDIA / Gemini AI) ile okunuyor..."
     );
 
     try {
-      // Preprocess strictly the chosen region for both paper & dark windshield surfaces
+      // Preprocess strictly the chosen region for preview, barcode check & Tesseract fallback
       const {
         adaptiveCanvas,
         invertedAdaptiveCanvas,
@@ -613,6 +662,22 @@ export function CameraOcrScanner({
           return;
         }
       }
+
+      // Primary: Server-side NVIDIA NIM OCR (auto-fallback to Tesseract on timeout/error/missing key)
+      const nvidiaHit = await tryNvidiaOcr(source, cropRegion);
+      if (nvidiaHit) {
+        clearPhotoCropper();
+        commitAutoDetected({
+          kind: scanMode,
+          value: nvidiaHit.value,
+          via: nvidiaHit.via,
+          previewUrl: previewDataUrl,
+          closeCamera: false,
+        });
+        return;
+      }
+
+      setOcrStatus("Cihaz içi Tesseract OCR ile devam ediliyor...");
 
       const { createWorker, PSM } = await import("tesseract.js");
       const worker = await createWorker("eng");
@@ -884,7 +949,7 @@ export function CameraOcrScanner({
 
         <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
           <ShieldCheck className="h-4 w-4 text-digital-green" />
-          Plaka ve Şase Gizli • Cihaz İçi
+          Plaka ve Şase Gizli • Hibrit OCR
         </span>
       </div>
 
@@ -1276,6 +1341,19 @@ export function CameraOcrScanner({
               placeholder="17 haneli şase numarası"
               className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-navy focus:border-electric focus:outline-none"
             />
+            {vinInput.length > 0 && vinInput.length !== 17 && (
+              <div
+                role="status"
+                className="mt-1.5 flex items-start gap-2 rounded-xl border border-amber-warn/50 bg-amber-warn/10 px-3 py-2 text-xs font-bold text-navy"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-warn" />
+                <span>
+                  Uyarı: Şase numarası (VIN) 17 karakter olmalıdır (şu an{" "}
+                  {vinInput.length} karakter). Kaydetmeden önce kontrol edip
+                  düzeltin.
+                </span>
+              </div>
+            )}
           </div>
 
           <div>

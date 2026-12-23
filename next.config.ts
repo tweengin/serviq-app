@@ -5,6 +5,7 @@ function getLocalDevOrigins(): string[] {
   const origins = new Set<string>([
     "192.168.1.108",
     "*.local",
+    "*.trycloudflare.com",
     "*.run.pinggy-free.link",
     "*.free.pinggy.net",
     "*.lhr.life",
