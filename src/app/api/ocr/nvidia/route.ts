@@ -25,6 +25,7 @@ type ProviderAttemptResult =
       ok: false;
       source: "nvidia" | "gemini";
       status: number;
+      reasonCode: string;
       raw?: string;
       error: string;
     };
@@ -243,6 +244,7 @@ async function tryNvidiaProvider(params: {
           ok: false,
           source: "nvidia",
           status: 502,
+          reasonCode: `NVIDIA ${upstream.status}`,
           error: `NVIDIA NIM istek hatası (${upstream.status}).`,
         };
       }
@@ -253,6 +255,7 @@ async function tryNvidiaProvider(params: {
         ok: false,
         source: "nvidia",
         status: upstream.status === 429 ? 429 : 502,
+        reasonCode: `NVIDIA ${upstream.status}`,
         error:
           upstream.status === 429
             ? "NVIDIA NIM kota sınırına ulaşıldı."
@@ -269,6 +272,7 @@ async function tryNvidiaProvider(params: {
         ok: false,
         source: "nvidia",
         status: 200,
+        reasonCode: "NVIDIA Boş Yanıt",
         raw,
         error: "NVIDIA NIM geçerli metin çıkaramadı.",
       };
@@ -283,6 +287,7 @@ async function tryNvidiaProvider(params: {
       ok: false,
       source: "nvidia",
       status: isTimeout ? 504 : 502,
+      reasonCode: isTimeout ? "NVIDIA Timeout" : "NVIDIA Bağlantı",
       error: isTimeout
         ? "NVIDIA NIM zaman aşımına uğradı."
         : "NVIDIA NIM bağlantısı kurulamadı.",
@@ -341,6 +346,7 @@ async function tryGeminiProvider(params: {
         ok: false,
         source: "gemini",
         status: upstream.status === 429 ? 429 : 502,
+        reasonCode: `Gemini ${upstream.status}`,
         error:
           upstream.status === 429
             ? "Gemini API kota sınırına ulaşıldı."
@@ -357,6 +363,7 @@ async function tryGeminiProvider(params: {
         ok: false,
         source: "gemini",
         status: 200,
+        reasonCode: "Gemini Boş Yanıt",
         raw,
         error: "Gemini API geçerli metin çıkaramadı.",
       };
@@ -371,6 +378,7 @@ async function tryGeminiProvider(params: {
       ok: false,
       source: "gemini",
       status: isTimeout ? 504 : 502,
+      reasonCode: isTimeout ? "Gemini Timeout" : "Gemini Bağlantı",
       error: isTimeout
         ? "Gemini API zaman aşımına uğradı."
         : "Gemini API bağlantısı kurulamadı.",
@@ -434,6 +442,7 @@ export async function POST(request: Request) {
         success: false,
         fallback: true,
         source: "nvidia",
+        reasonCode: "API Anahtarı Yok",
         error: "NVIDIA_API_KEY ve GEMINI_API_KEY tanımlı değil.",
       },
       { status: 503 }
@@ -444,7 +453,7 @@ export async function POST(request: Request) {
   const dataUrl = `data:${detected.canonicalMime};base64,${base64}`;
   const { systemPrompt, userPrompt } = buildPrompts(parsed.type);
 
-  let lastFailure: Extract<ProviderAttemptResult, { ok: false }> | null = null;
+  const failures: Array<Extract<ProviderAttemptResult, { ok: false }>> = [];
 
   // 1. Primary: NVIDIA NIM
   if (nvidiaApiKey) {
@@ -466,7 +475,7 @@ export async function POST(request: Request) {
         source: nvidiaResult.source,
       });
     }
-    lastFailure = nvidiaResult;
+    failures.push(nvidiaResult);
   }
 
   // 2. Secondary fallback: Gemini Flash Vision
@@ -490,8 +499,11 @@ export async function POST(request: Request) {
         source: geminiResult.source,
       });
     }
-    lastFailure = geminiResult;
+    failures.push(geminiResult);
   }
+
+  const lastFailure = failures[failures.length - 1];
+  const reasonCode = failures.map((f) => f.reasonCode).join(" / ");
 
   // 3. Signal client to fall back to on-device Tesseract.js
   return NextResponse.json(
@@ -501,6 +513,7 @@ export async function POST(request: Request) {
       value: "",
       raw: lastFailure?.raw ?? "",
       source: lastFailure?.source ?? "nvidia",
+      reasonCode: reasonCode || "Bulut OCR Hatası",
       error: lastFailure?.error ?? "Bulut OCR yanıt vermedi.",
     },
     { status: lastFailure?.status ?? 502 }

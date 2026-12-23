@@ -508,7 +508,7 @@ export function buildPreprocessedOcrCanvases(
     }
 
     const avgLum = lumSum / Math.max(1, totalPixels);
-    const detectedDarkBackground = avgLum < 118;
+    const detectedDarkBackground = avgLum < 75;
 
     // 1. Shared integral image for Bradley-Roth local adaptive thresholding
     const integral = new Float64Array(totalPixels);

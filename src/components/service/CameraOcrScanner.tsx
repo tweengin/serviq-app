@@ -133,6 +133,7 @@ export function CameraOcrScanner({
     via: string;
   } | null>(null);
   const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
+  const [ocrSourceNote, setOcrSourceNote] = useState<string | null>(null);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -514,6 +515,7 @@ export function CameraOcrScanner({
 
     setError(null);
     setOcrStatus(null);
+    setOcrSourceNote(null);
     setScanConfirmed(null);
     setCropPreviewUrl(null);
 
@@ -570,15 +572,21 @@ export function CameraOcrScanner({
     }
   }
 
-  async function tryNvidiaOcr(
+  async function tryCloudOcr(
     source: HTMLCanvasElement | HTMLImageElement,
     cropRegion: ScanGuideBox | null
-  ): Promise<{ value: string; via: string } | null> {
+  ): Promise<{
+    hit: { value: string; via: string; sourceNote: string } | null;
+    fallbackReason: string | null;
+  }> {
     const optimized = buildOptimizedOcrJpeg(source, cropRegion, 1280, 0.82);
-    if (!optimized) return null;
+    if (!optimized) {
+      return { hit: null, fallbackReason: "Görsel Hazırlanamadı" };
+    }
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
+    let responseStatus: number | null = null;
     try {
       const res = await fetch("/api/ocr/nvidia", {
         method: "POST",
@@ -589,29 +597,58 @@ export function CameraOcrScanner({
         }),
         signal: controller.signal,
       });
+      responseStatus = res.status;
 
       const json = (await res.json().catch(() => null)) as {
         success?: boolean;
         value?: string;
         source?: string;
+        reasonCode?: string;
+        error?: string;
       } | null;
 
-      if (!res.ok || !json?.success || !json.value) {
-        return null;
+      if (res.ok && json?.success && json.value) {
+        const cleanedValue =
+          scanMode === "vin"
+            ? normalizeVinInput(json.value)
+            : sanitizePlateInput(json.value);
+
+        if (cleanedValue) {
+          const label = json.source === "gemini" ? "Gemini AI" : "NVIDIA AI";
+          return {
+            hit: {
+              value: cleanedValue,
+              via: label,
+              sourceNote: `Kaynak: ${label}`,
+            },
+            fallbackReason: null,
+          };
+        }
       }
 
-      const cleanedValue =
-        scanMode === "vin"
-          ? normalizeVinInput(json.value)
-          : sanitizePlateInput(json.value);
-
-      if (!cleanedValue) return null;
-      return {
-        value: cleanedValue,
-        via: json.source === "gemini" ? "Gemini AI" : "NVIDIA AI",
-      };
-    } catch {
-      return null;
+      const reason =
+        json?.reasonCode || `Bulut OCR HTTP ${res.status}`;
+      console.warn("[SERVIQ OCR Fallback]", {
+        mode: scanMode,
+        reason,
+        status: res.status,
+        error: json?.error,
+      });
+      return { hit: null, fallbackReason: reason };
+    } catch (err) {
+      const isTimeout =
+        err instanceof Error &&
+        (err.name === "AbortError" || err.name === "TimeoutError");
+      const reason = isTimeout
+        ? "Bulut OCR Timeout (10sn)"
+        : "Bulut OCR Bağlantı Hatası";
+      console.warn("[SERVIQ OCR Fallback]", {
+        mode: scanMode,
+        reason,
+        status: responseStatus,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { hit: null, fallbackReason: reason };
     } finally {
       window.clearTimeout(timeoutId);
     }
@@ -619,11 +656,13 @@ export function CameraOcrScanner({
 
   async function runSmartScan(
     source: HTMLCanvasElement | HTMLImageElement,
-    cropRegion: ScanGuideBox | null
+    cropRegion: ScanGuideBox | null,
+    captureSource: "photo" | "camera" = "photo"
   ) {
     setOcrBusy(true);
     setError(null);
     setScanConfirmed(null);
+    setOcrSourceNote(null);
     setOcrStatus(
       scanMode === "vin"
         ? "Yüksek doğruluklu OCR (NVIDIA / Gemini AI) çalışıyor..."
@@ -652,6 +691,7 @@ export function CameraOcrScanner({
           (await decodeVinFromBarcodeCanvas(invertedContrastCanvas));
         if (barcodeHit?.vin) {
           clearPhotoCropper();
+          setOcrSourceNote(`Kaynak: Barkod (${barcodeHit.format})`);
           commitAutoDetected({
             kind: "vin",
             value: barcodeHit.vin,
@@ -663,21 +703,26 @@ export function CameraOcrScanner({
         }
       }
 
-      // Primary: Server-side NVIDIA NIM OCR (auto-fallback to Tesseract on timeout/error/missing key)
-      const nvidiaHit = await tryNvidiaOcr(source, cropRegion);
-      if (nvidiaHit) {
+      // Primary: Server-side NVIDIA NIM -> Gemini Flash Vision (auto-fallback to Tesseract)
+      const cloud = await tryCloudOcr(source, cropRegion);
+      if (cloud.hit) {
         clearPhotoCropper();
+        setOcrSourceNote(cloud.hit.sourceNote);
         commitAutoDetected({
           kind: scanMode,
-          value: nvidiaHit.value,
-          via: nvidiaHit.via,
+          value: cloud.hit.value,
+          via: cloud.hit.via,
           previewUrl: previewDataUrl,
           closeCamera: false,
         });
         return;
       }
 
-      setOcrStatus("Cihaz içi Tesseract OCR ile devam ediliyor...");
+      const fallbackBadge = cloud.fallbackReason
+        ? `Kaynak: Tesseract • Neden: ${cloud.fallbackReason}`
+        : "Kaynak: Tesseract";
+      setOcrSourceNote(fallbackBadge);
+      setOcrStatus(`${fallbackBadge} — cihaz içi okuma çalışıyor...`);
 
       const { createWorker, PSM } = await import("tesseract.js");
       const worker = await createWorker("eng");
@@ -691,67 +736,96 @@ export function CameraOcrScanner({
             scanMode === "vin" ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT,
         });
 
-        const preferInverted =
-          surfaceMode === "windshield" ||
-          (surfaceMode === "auto" && detectedDarkBackground);
+        const isPhotoMode = captureSource === "photo";
+        // For uploaded/registration photos (light background, dark ink), keep invert OFF unless user explicitly selects "Ön Cam"
+        const preferInverted = isPhotoMode
+          ? surfaceMode === "windshield"
+          : surfaceMode === "windshield" ||
+            (surfaceMode === "auto" && detectedDarkBackground);
 
+        // Pass 1: Contrast-enhanced grayscale first (avoids harsh 1-bit distortion on paper & glare)
         const primaryCanvas = preferInverted
-          ? invertedAdaptiveCanvas
-          : adaptiveCanvas;
-        const secondaryCanvas = preferInverted
           ? invertedContrastCanvas
           : contrastCanvas;
-        const alternateAdaptive = preferInverted
-          ? adaptiveCanvas
-          : invertedAdaptiveCanvas;
+        // Pass 2: Local adaptive threshold (shadow removal)
+        const secondaryCanvas = preferInverted
+          ? invertedAdaptiveCanvas
+          : adaptiveCanvas;
 
         const pass1 = await worker.recognize(primaryCanvas);
-        let combinedText = pass1.data.text;
-        let extracted = extractBestVinAndPlate(combinedText, scanMode);
+        let bestResult = extractBestVinAndPlate(pass1.data.text, scanMode);
 
-        // Pass 2: high-contrast grayscale stretch (glare-clipped)
-        if (
-          (scanMode === "vin" && !extracted.vin) ||
-          (scanMode === "plate" && !extracted.plate)
-        ) {
+        const needsPass2 =
+          scanMode === "vin"
+            ? !bestResult.vin || !passesIso3779CheckDigit(bestResult.vin)
+            : !bestResult.plate;
+
+        if (needsPass2) {
           const pass2 = await worker.recognize(secondaryCanvas);
-          combinedText = `${combinedText}\n${pass2.data.text}`;
-          extracted = extractBestVinAndPlate(combinedText, scanMode);
+          const candidate2 = extractBestVinAndPlate(pass2.data.text, scanMode);
+          if (scanMode === "vin") {
+            if (
+              candidate2.vin &&
+              (!bestResult.vin || candidate2.vinScore > bestResult.vinScore)
+            ) {
+              bestResult = candidate2;
+            }
+          } else if (!bestResult.plate && candidate2.plate) {
+            bestResult = candidate2;
+          }
         }
 
-        // Pass 3: opposite polarity (handles wrongly detected light/dark surface)
+        // Never run invert on light-paper photo flow; only allow opposite polarity on live camera auto mode
         if (
-          (scanMode === "vin" && !extracted.vin) ||
-          (scanMode === "plate" && !extracted.plate)
+          !isPhotoMode &&
+          surfaceMode === "auto" &&
+          ((scanMode === "vin" && !bestResult.vin) ||
+            (scanMode === "plate" && !bestResult.plate))
         ) {
-          const pass3 = await worker.recognize(alternateAdaptive);
-          combinedText = `${combinedText}\n${pass3.data.text}`;
-          extracted = extractBestVinAndPlate(combinedText, scanMode);
+          const oppositeCanvas = preferInverted
+            ? contrastCanvas
+            : invertedContrastCanvas;
+          const pass3 = await worker.recognize(oppositeCanvas);
+          const candidate3 = extractBestVinAndPlate(pass3.data.text, scanMode);
+          if (scanMode === "vin") {
+            if (
+              candidate3.vin &&
+              (!bestResult.vin || candidate3.vinScore > bestResult.vinScore)
+            ) {
+              bestResult = candidate3;
+            }
+          } else if (!bestResult.plate && candidate3.plate) {
+            bestResult = candidate3;
+          }
         }
 
-        if (extracted.vin) {
+        const tesseractVia = preferInverted
+          ? "Tesseract • Ön Cam"
+          : "Tesseract • Kontrast";
+
+        if (bestResult.vin) {
           clearPhotoCropper();
           commitAutoDetected({
             kind: "vin",
-            value: extracted.vin,
-            via: preferInverted ? "Ön Cam / Ters Renk" : "Ruhsat / Tek Satır",
+            value: bestResult.vin,
+            via: tesseractVia,
             previewUrl: previewDataUrl,
             closeCamera: false,
           });
-        } else if (extracted.plate) {
+        } else if (bestResult.plate) {
           clearPhotoCropper();
           commitAutoDetected({
             kind: "plate",
-            value: extracted.plate,
-            via: "Plaka OCR",
+            value: bestResult.plate,
+            via: tesseractVia,
             previewUrl: previewDataUrl,
             closeCamera: false,
           });
         } else {
           setOcrStatus(
             scanMode === "vin"
-              ? "Şase net okunamadı. Ön camdaki yansımayı azaltıp \"Ön Cam\" modunu deneyin veya şase satırını seçip tekrar okutun."
-              : "Plaka net okunamadı. Geniş çerçeveye ortalayıp tekrar deneyin."
+              ? `${fallbackBadge} — Şase net okunamadı. Işığı düzeltip şase satırını dar seçerek tekrar deneyin.`
+              : `${fallbackBadge} — Plaka net okunamadı. Geniş çerçeveye ortalayıp tekrar deneyin.`
           );
         }
       } finally {
@@ -785,7 +859,7 @@ export function CameraOcrScanner({
 
     ctx.drawImage(video, 0, 0, rawCanvas.width, rawCanvas.height);
     stopCamera();
-    await runSmartScan(rawCanvas, actualCrop);
+    await runSmartScan(rawCanvas, actualCrop, "camera");
   }
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -818,7 +892,7 @@ export function CameraOcrScanner({
         el.onerror = () => reject(new Error("Görsel yüklenemedi."));
         el.src = objectUrl;
       });
-      await runSmartScan(img, null);
+      await runSmartScan(img, null, "photo");
     } catch {
       setError("Seçilen fotoğraf açılamadı.");
     } finally {
@@ -828,7 +902,7 @@ export function CameraOcrScanner({
 
   async function handleReadCroppedRegion() {
     if (!cropImgRef.current) return;
-    await runSmartScan(cropImgRef.current, cropBox);
+    await runSmartScan(cropImgRef.current, cropBox, "photo");
   }
 
   // Interactive Touch/Mouse Cropper Handlers
@@ -923,6 +997,7 @@ export function CameraOcrScanner({
         setScanConfirmed(null);
         setCropPreviewUrl(null);
         clearPhotoCropper();
+        setOcrSourceNote(null);
         setOcrStatus(null);
         stopCamera();
       }
@@ -1252,8 +1327,8 @@ export function CameraOcrScanner({
               alt="Okunan şase şeridi"
               className="h-12 w-32 shrink-0 rounded-lg border border-slate-200 bg-white object-contain"
             />
-            <p className="text-[11px] font-semibold text-slate-muted">
-              Yalnızca bu satır gölge gidericiyle cihaz içinde okundu.
+            <p className="min-w-0 break-words text-[11px] font-semibold text-slate-muted">
+              {ocrSourceNote ?? "Yalnızca bu satır okundu."}
             </p>
           </div>
           <button
@@ -1282,6 +1357,11 @@ export function CameraOcrScanner({
               <p className="truncate font-mono text-sm font-extrabold tracking-wide text-navy">
                 {scanConfirmed.value}
               </p>
+              {ocrSourceNote && (
+                <p className="mt-0.5 break-words text-[11px] font-semibold text-slate-muted">
+                  {ocrSourceNote}
+                </p>
+              )}
             </div>
           </div>
           <button
