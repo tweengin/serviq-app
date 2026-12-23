@@ -25,7 +25,6 @@ import {
   sanitizePlateInput,
 } from "@/lib/format-validation";
 import {
-  buildOptimizedOcrJpeg,
   buildPreprocessedOcrCanvases,
   computeObjectCoverCropBox,
   decodeVinFromBarcodeCanvas,
@@ -344,7 +343,7 @@ export function CameraOcrScanner({
             invertedContrastCanvas,
             detectedDarkBackground,
             previewDataUrl,
-          } = buildPreprocessedOcrCanvases(video, actualCrop);
+          } = buildPreprocessedOcrCanvases(video, actualCrop, scanMode);
 
           if (cancelled || autoLockedRef.current || !cameraActiveRef.current) {
             return;
@@ -572,88 +571,6 @@ export function CameraOcrScanner({
     }
   }
 
-  async function tryCloudOcr(
-    source: HTMLCanvasElement | HTMLImageElement,
-    cropRegion: ScanGuideBox | null
-  ): Promise<{
-    hit: { value: string; via: string; sourceNote: string } | null;
-    fallbackReason: string | null;
-  }> {
-    const optimized = buildOptimizedOcrJpeg(source, cropRegion, 1280, 0.82);
-    if (!optimized) {
-      return { hit: null, fallbackReason: "Görsel Hazırlanamadı" };
-    }
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
-    let responseStatus: number | null = null;
-    try {
-      const res = await fetch("/api/ocr/nvidia", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: scanMode,
-          imageBase64: optimized.base64,
-        }),
-        signal: controller.signal,
-      });
-      responseStatus = res.status;
-
-      const json = (await res.json().catch(() => null)) as {
-        success?: boolean;
-        value?: string;
-        source?: string;
-        reasonCode?: string;
-        error?: string;
-      } | null;
-
-      if (res.ok && json?.success && json.value) {
-        const cleanedValue =
-          scanMode === "vin"
-            ? normalizeVinInput(json.value)
-            : sanitizePlateInput(json.value);
-
-        if (cleanedValue) {
-          const label = json.source === "gemini" ? "Gemini AI" : "NVIDIA AI";
-          return {
-            hit: {
-              value: cleanedValue,
-              via: label,
-              sourceNote: `Kaynak: ${label}`,
-            },
-            fallbackReason: null,
-          };
-        }
-      }
-
-      const reason =
-        json?.reasonCode || `Bulut OCR HTTP ${res.status}`;
-      console.warn("[SERVIQ OCR Fallback]", {
-        mode: scanMode,
-        reason,
-        status: res.status,
-        error: json?.error,
-      });
-      return { hit: null, fallbackReason: reason };
-    } catch (err) {
-      const isTimeout =
-        err instanceof Error &&
-        (err.name === "AbortError" || err.name === "TimeoutError");
-      const reason = isTimeout
-        ? "Bulut OCR Timeout (10sn)"
-        : "Bulut OCR Bağlantı Hatası";
-      console.warn("[SERVIQ OCR Fallback]", {
-        mode: scanMode,
-        reason,
-        status: responseStatus,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { hit: null, fallbackReason: reason };
-    } finally {
-      window.clearTimeout(timeoutId);
-    }
-  }
-
   async function runSmartScan(
     source: HTMLCanvasElement | HTMLImageElement,
     cropRegion: ScanGuideBox | null,
@@ -665,20 +582,21 @@ export function CameraOcrScanner({
     setOcrSourceNote(null);
     setOcrStatus(
       scanMode === "vin"
-        ? "Yüksek doğruluklu OCR (NVIDIA / Gemini AI) çalışıyor..."
-        : "Plaka yüksek doğruluklu OCR (NVIDIA / Gemini AI) ile okunuyor..."
+        ? "Ruhsat tablo çizgileri temizlenip şase okunuyor (cihaz içi)..."
+        : "Plaka okunuyor (cihaz içi)..."
     );
 
     try {
-      // Preprocess strictly the chosen region for preview, barcode check & Tesseract fallback
+      // Preprocess strictly the chosen region (in VIN light-paper mode: strips table grid lines + adds white quiet-zone)
       const {
         adaptiveCanvas,
         invertedAdaptiveCanvas,
         contrastCanvas,
         invertedContrastCanvas,
         detectedDarkBackground,
+        tableLinesRemoved,
         previewDataUrl,
-      } = buildPreprocessedOcrCanvases(source, cropRegion);
+      } = buildPreprocessedOcrCanvases(source, cropRegion, scanMode);
 
       if (previewDataUrl) {
         setCropPreviewUrl(previewDataUrl);
@@ -703,38 +621,18 @@ export function CameraOcrScanner({
         }
       }
 
-      // Primary: Server-side NVIDIA NIM -> Gemini Flash Vision (auto-fallback to Tesseract)
-      const cloud = await tryCloudOcr(source, cropRegion);
-      if (cloud.hit) {
-        clearPhotoCropper();
-        setOcrSourceNote(cloud.hit.sourceNote);
-        commitAutoDetected({
-          kind: scanMode,
-          value: cloud.hit.value,
-          via: cloud.hit.via,
-          previewUrl: previewDataUrl,
-          closeCamera: false,
-        });
-        return;
-      }
-
-      const fallbackBadge = cloud.fallbackReason
-        ? `Kaynak: Tesseract • Neden: ${cloud.fallbackReason}`
-        : "Kaynak: Tesseract";
-      setOcrSourceNote(fallbackBadge);
-      setOcrStatus(`${fallbackBadge} — cihaz içi okuma çalışıyor...`);
+      const sourceNote = tableLinesRemoved
+        ? "Kaynak: Cihaz İçi OCR • Tablo Çizgisi Temizlendi"
+        : "Kaynak: Cihaz İçi OCR";
+      setOcrSourceNote(sourceNote);
 
       const { createWorker, PSM } = await import("tesseract.js");
       const worker = await createWorker("eng");
       try {
-        await worker.setParameters({
-          tessedit_char_whitelist:
-            scanMode === "vin"
-              ? VIN_TESSERACT_WHITELIST
-              : PLATE_TESSERACT_WHITELIST,
-          tessedit_pageseg_mode:
-            scanMode === "vin" ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT,
-        });
+        const whitelist =
+          scanMode === "vin"
+            ? VIN_TESSERACT_WHITELIST
+            : PLATE_TESSERACT_WHITELIST;
 
         const isPhotoMode = captureSource === "photo";
         // For uploaded/registration photos (light background, dark ink), keep invert OFF unless user explicitly selects "Ön Cam"
@@ -743,49 +641,60 @@ export function CameraOcrScanner({
           : surfaceMode === "windshield" ||
             (surfaceMode === "auto" && detectedDarkBackground);
 
-        // Pass 1: Contrast-enhanced grayscale first (avoids harsh 1-bit distortion on paper & glare)
+        // For light-paper VIN strips, paper-calibrated clean B/W (table lines & stray corners removed)
+        // outperforms grayscale dramatically; grayscale contrast stretch serves as Pass 3 fallback.
         const primaryCanvas = preferInverted
           ? invertedContrastCanvas
-          : contrastCanvas;
-        // Pass 2: Local adaptive threshold (shadow removal)
+          : scanMode === "vin"
+            ? adaptiveCanvas
+            : contrastCanvas;
         const secondaryCanvas = preferInverted
           ? invertedAdaptiveCanvas
-          : adaptiveCanvas;
+          : scanMode === "vin"
+            ? contrastCanvas
+            : adaptiveCanvas;
+
+        await worker.setParameters({
+          tessedit_char_whitelist: whitelist,
+          tessedit_pageseg_mode:
+            scanMode === "vin" ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT,
+        });
 
         const pass1 = await worker.recognize(primaryCanvas);
         let bestResult = extractBestVinAndPlate(pass1.data.text, scanMode);
 
-        const needsPass2 =
-          scanMode === "vin"
-            ? !bestResult.vin || !passesIso3779CheckDigit(bestResult.vin)
-            : !bestResult.plate;
-
-        if (needsPass2) {
-          const pass2 = await worker.recognize(secondaryCanvas);
-          const candidate2 = extractBestVinAndPlate(pass2.data.text, scanMode);
-          if (scanMode === "vin") {
-            if (
-              candidate2.vin &&
-              (!bestResult.vin || candidate2.vinScore > bestResult.vinScore)
-            ) {
-              bestResult = candidate2;
-            }
-          } else if (!bestResult.plate && candidate2.plate) {
+        // Pass 2 (VIN): SINGLE_BLOCK on the same clean contrast strip catches fonts where SINGLE_LINE misreads 5/S or V/Y
+        if (
+          scanMode === "vin" &&
+          (!bestResult.vin || !passesIso3779CheckDigit(bestResult.vin))
+        ) {
+          await worker.setParameters({
+            tessedit_char_whitelist: whitelist,
+            tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+          });
+          const pass2 = await worker.recognize(primaryCanvas);
+          const candidate2 = extractBestVinAndPlate(pass2.data.text, "vin");
+          if (
+            candidate2.vin &&
+            (!bestResult.vin || candidate2.vinScore > bestResult.vinScore)
+          ) {
             bestResult = candidate2;
           }
         }
 
-        // Never run invert on light-paper photo flow; only allow opposite polarity on live camera auto mode
-        if (
-          !isPhotoMode &&
-          surfaceMode === "auto" &&
-          ((scanMode === "vin" && !bestResult.vin) ||
-            (scanMode === "plate" && !bestResult.plate))
-        ) {
-          const oppositeCanvas = preferInverted
-            ? contrastCanvas
-            : invertedContrastCanvas;
-          const pass3 = await worker.recognize(oppositeCanvas);
+        // Pass 3: local adaptive B/W (shadow removal)
+        const needsPass3 =
+          scanMode === "vin"
+            ? !bestResult.vin || !passesIso3779CheckDigit(bestResult.vin)
+            : !bestResult.plate;
+
+        if (needsPass3) {
+          await worker.setParameters({
+            tessedit_char_whitelist: whitelist,
+            tessedit_pageseg_mode:
+              scanMode === "vin" ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT,
+          });
+          const pass3 = await worker.recognize(secondaryCanvas);
           const candidate3 = extractBestVinAndPlate(pass3.data.text, scanMode);
           if (scanMode === "vin") {
             if (
@@ -799,9 +708,35 @@ export function CameraOcrScanner({
           }
         }
 
+        // Never run invert on light-paper photo flow; only allow opposite polarity on live camera auto mode
+        if (
+          !isPhotoMode &&
+          surfaceMode === "auto" &&
+          ((scanMode === "vin" && !bestResult.vin) ||
+            (scanMode === "plate" && !bestResult.plate))
+        ) {
+          const oppositeCanvas = preferInverted
+            ? contrastCanvas
+            : invertedContrastCanvas;
+          const pass4 = await worker.recognize(oppositeCanvas);
+          const candidate4 = extractBestVinAndPlate(pass4.data.text, scanMode);
+          if (scanMode === "vin") {
+            if (
+              candidate4.vin &&
+              (!bestResult.vin || candidate4.vinScore > bestResult.vinScore)
+            ) {
+              bestResult = candidate4;
+            }
+          } else if (!bestResult.plate && candidate4.plate) {
+            bestResult = candidate4;
+          }
+        }
+
         const tesseractVia = preferInverted
-          ? "Tesseract • Ön Cam"
-          : "Tesseract • Kontrast";
+          ? "Ön Cam"
+          : tableLinesRemoved
+            ? "Ruhsat • Çizgi Temizli"
+            : "Kontrast OCR";
 
         if (bestResult.vin) {
           clearPhotoCropper();
@@ -824,8 +759,8 @@ export function CameraOcrScanner({
         } else {
           setOcrStatus(
             scanMode === "vin"
-              ? `${fallbackBadge} — Şase net okunamadı. Işığı düzeltip şase satırını dar seçerek tekrar deneyin.`
-              : `${fallbackBadge} — Plaka net okunamadı. Geniş çerçeveye ortalayıp tekrar deneyin.`
+              ? "Şase net okunamadı. Işığı düzeltip şase satırını biraz daha net seçin veya aşağıdan elle yazın."
+              : "Plaka net okunamadı. Geniş çerçeveye ortalayıp tekrar deneyin."
           );
         }
       } finally {
@@ -1024,7 +959,7 @@ export function CameraOcrScanner({
 
         <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1 text-xs font-bold text-navy">
           <ShieldCheck className="h-4 w-4 text-digital-green" />
-          Plaka ve Şase Gizli • Hibrit OCR
+          Plaka ve Şase Gizli • Cihaz İçi
         </span>
       </div>
 

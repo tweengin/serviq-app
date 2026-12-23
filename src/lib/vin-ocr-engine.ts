@@ -380,7 +380,255 @@ export interface PreprocessedOcrCanvases {
   contrastCanvas: HTMLCanvasElement;
   invertedContrastCanvas: HTMLCanvasElement;
   detectedDarkBackground: boolean;
+  tableLinesRemoved: boolean;
   previewDataUrl: string;
+}
+
+export interface IsolatedVinCellResult {
+  cleanedGray: Uint8Array;
+  width: number;
+  height: number;
+  tableLinesRemoved: boolean;
+  bgLum: number;
+}
+
+/**
+ * Pure, brand-agnostic table-line remover & middle-cell isolator for vehicle registration
+ * photos (e.g., Turkish ruhsat rows where black horizontal/vertical grid lines sit right
+ * above and below the 17-char VIN and cause Tesseract LSTM to collapse output).
+ */
+export function isolateVinCellBand(
+  gray: Uint8Array,
+  width: number,
+  height: number
+): IsolatedVinCellResult {
+  const totalPixels = width * height;
+  if (width < 40 || height < 24 || gray.length !== totalPixels) {
+    return {
+      cleanedGray: gray,
+      width,
+      height,
+      tableLinesRemoved: false,
+      bgLum: 220,
+    };
+  }
+
+  // 1. Estimate light-paper background luminance via 65th percentile (ignoring pure white margins if any)
+  const hist = new Uint32Array(256);
+  let nonWhiteCount = 0;
+  for (let i = 0; i < totalPixels; i++) {
+    const v = gray[i];
+    hist[v]++;
+    if (v <= 245) nonWhiteCount++;
+  }
+  const useNonWhite = nonWhiteCount > totalPixels * 0.25;
+  const targetPool = useNonWhite ? nonWhiteCount : totalPixels;
+  const maxVal = useNonWhite ? 245 : 255;
+  const bgTarget = Math.floor(targetPool * 0.65);
+  let cum = 0;
+  let bgLum = 220;
+  for (let v = 0; v <= maxVal; v++) {
+    cum += hist[v];
+    if (cum >= bgTarget) {
+      bgLum = v;
+      break;
+    }
+  }
+  const darkThreshold = Math.min(145, Math.round(bgLum * 0.72));
+
+  // 2. Detect horizontal table rule rows strictly by long contiguous dark runs
+  // (Bold VIN glyphs can reach darkRatio=0.49, but their max horizontal run is only ~0.04!)
+  const isRuleRow = new Uint8Array(height);
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width;
+    let curRun = 0;
+    let gap = 0;
+    let maxRun = 0;
+
+    for (let x = 0; x < width; x++) {
+      if (gray[rowOff + x] < darkThreshold) {
+        curRun += 1 + gap;
+        gap = 0;
+        if (curRun > maxRun) maxRun = curRun;
+      } else if (curRun > 0 && gap < 2) {
+        gap++;
+      } else {
+        curRun = 0;
+        gap = 0;
+      }
+    }
+
+    const longestRunRatio = maxRun / width;
+    if (longestRunRatio >= 0.28) {
+      isRuleRow[y] = 1;
+    }
+  }
+
+  // Check if any horizontal rule exists
+  let hasHorizontalRule = false;
+  for (let y = 0; y < height; y++) {
+    if (isRuleRow[y]) {
+      hasHorizontalRule = true;
+      break;
+    }
+  }
+
+  // Dilate rule mask vertically so thick/anti-aliased line edges are excluded completely
+  const ruleMask = new Uint8Array(height);
+  if (hasHorizontalRule) {
+    const pad = Math.max(2, Math.round(height * 0.03));
+    for (let y = 0; y < height; y++) {
+      if (!isRuleRow[y]) continue;
+      const y1 = Math.max(0, y - pad);
+      const y2 = Math.min(height - 1, y + pad);
+      for (let yy = y1; yy <= y2; yy++) {
+        ruleMask[yy] = 1;
+      }
+    }
+  }
+
+  // 3. Collect clean horizontal bands between rule lines & pick the one closest to vertical center
+  const minBandHeight = Math.max(10, Math.round(height * 0.14));
+  const bands: Array<{ yStart: number; yEnd: number; inkDensity: number }> = [];
+
+  if (hasHorizontalRule) {
+    let start = -1;
+    for (let y = 0; y <= height; y++) {
+      const open = y < height && ruleMask[y] === 0;
+      if (open && start === -1) {
+        start = y;
+      } else if (!open && start !== -1) {
+        const end = y - 1;
+        const bandH = end - start + 1;
+        if (bandH >= minBandHeight) {
+          let ink = 0;
+          for (let yy = start; yy <= end; yy++) {
+            const off = yy * width;
+            for (let x = 0; x < width; x++) {
+              if (gray[off + x] < darkThreshold) ink++;
+            }
+          }
+          const density = ink / (bandH * width);
+          bands.push({ yStart: start, yEnd: end, inkDensity: density });
+        }
+        start = -1;
+      }
+    }
+  }
+
+  let selectedStart = 0;
+  let selectedEnd = height - 1;
+  let tableLinesRemoved = false;
+
+  if (bands.length > 0) {
+    const centerY = Math.floor(height * 0.5);
+    const containing = bands.find(
+      (b) => centerY >= b.yStart && centerY <= b.yEnd && b.inkDensity > 0.008
+    );
+    let chosen = containing;
+    if (!chosen) {
+      chosen = bands
+        .filter((b) => b.inkDensity > 0.008)
+        .sort((a, b) => {
+          const da = Math.abs((a.yStart + a.yEnd) / 2 - centerY);
+          const db = Math.abs((b.yStart + b.yEnd) / 2 - centerY);
+          return da - db;
+        })[0];
+    }
+    if (chosen) {
+      selectedStart = chosen.yStart;
+      selectedEnd = chosen.yEnd;
+      tableLinesRemoved = selectedStart > 0 || selectedEnd < height - 1;
+    }
+  }
+
+  const bandH = selectedEnd - selectedStart + 1;
+  const bandGray = new Uint8Array(width * bandH);
+  for (let y = 0; y < bandH; y++) {
+    const srcOff = (selectedStart + y) * width;
+    const dstOff = y * width;
+    bandGray.set(gray.subarray(srcOff, srcOff + width), dstOff);
+  }
+
+  // 4. Erase vertical cell separator lines (>= 75% contiguous dark height inside band)
+  const vRuleCols = new Uint8Array(width);
+  let removedVertical = false;
+  for (let x = 0; x < width; x++) {
+    let curRun = 0;
+    let gap = 0;
+    let maxRun = 0;
+    for (let y = 0; y < bandH; y++) {
+      if (bandGray[y * width + x] < darkThreshold) {
+        curRun += 1 + gap;
+        gap = 0;
+        if (curRun > maxRun) maxRun = curRun;
+      } else if (curRun > 0 && gap < 2) {
+        gap++;
+      } else {
+        curRun = 0;
+        gap = 0;
+      }
+    }
+    if (maxRun >= bandH * 0.75) {
+      const x1 = Math.max(0, x - 1);
+      const x2 = Math.min(width - 1, x + 1);
+      for (let xx = x1; xx <= x2; xx++) vRuleCols[xx] = 1;
+      removedVertical = true;
+    }
+  }
+
+  if (removedVertical) {
+    for (let x = 0; x < width; x++) {
+      if (!vRuleCols[x]) continue;
+      for (let y = 0; y < bandH; y++) {
+        bandGray[y * width + x] = bgLum;
+      }
+    }
+    tableLinesRemoved = true;
+  }
+
+  // 5. Trim empty vertical space & stray corner glyphs (e.g. last letter of upper row label)
+  // while keeping generous serif margin around the dense main text row.
+  const rowDark = new Uint32Array(bandH);
+  let maxRowDark = 0;
+  for (let y = 0; y < bandH; y++) {
+    let c = 0;
+    const off = y * width;
+    for (let x = 0; x < width; x++) {
+      if (bandGray[off + x] < darkThreshold) c++;
+    }
+    rowDark[y] = c;
+    if (c > maxRowDark) maxRowDark = c;
+  }
+
+  let trimTop = 0;
+  let trimBottom = bandH - 1;
+  if (maxRowDark >= 12) {
+    const activeRowT = Math.max(8, Math.round(maxRowDark * 0.18));
+    while (trimTop < bandH && rowDark[trimTop] < activeRowT) trimTop++;
+    while (trimBottom > trimTop && rowDark[trimBottom] < activeRowT) trimBottom--;
+    const serifPad = Math.max(10, Math.min(18, Math.round((trimBottom - trimTop + 1) * 0.24)));
+    trimTop = Math.max(0, trimTop - serifPad);
+    trimBottom = Math.min(bandH - 1, trimBottom + serifPad);
+    if (trimTop > 0 || trimBottom < bandH - 1) {
+      tableLinesRemoved = true;
+    }
+  }
+
+  const finalH = trimBottom - trimTop + 1;
+  const cleanedGray = new Uint8Array(width * finalH);
+  for (let y = 0; y < finalH; y++) {
+    const srcOff = (trimTop + y) * width;
+    cleanedGray.set(bandGray.subarray(srcOff, srcOff + width), y * width);
+  }
+
+  return {
+    cleanedGray,
+    width,
+    height: finalH,
+    tableLinesRemoved,
+    bgLum,
+  };
 }
 
 /**
@@ -428,16 +676,13 @@ export function computeObjectCoverCropBox(
 
 /**
  * Crops the requested box (or full image if null), upscales for crisp glyphs,
- * and builds both light-paper and dark-windshield (inverted) preprocessed canvases:
- * - `adaptiveCanvas`: Bradley-Roth local adaptive B/W (dark text on light paper)
- * - `invertedAdaptiveCanvas`: inverted local adaptive B/W (silver/white text on dark windshield/plate)
- * - `contrastCanvas`: grayscale with 2%-98% glare-clipping contrast stretch
- * - `invertedContrastCanvas`: inverted grayscale contrast stretch fallback
- * - `detectedDarkBackground`: true when average luminance < 118
+ * removes horizontal/vertical registration table lines in light-paper VIN mode,
+ * adds clean white quiet-zone padding, and builds contrast + adaptive B/W canvases.
  */
 export function buildPreprocessedOcrCanvases(
   source: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement,
-  cropBox: ScanGuideBox | null = VIN_SCAN_GUIDE_BOX
+  cropBox: ScanGuideBox | null = VIN_SCAN_GUIDE_BOX,
+  mode: ScannerMode = "vin"
 ): PreprocessedOcrCanvases {
   let srcW = 1280;
   let srcH = 720;
@@ -464,112 +709,173 @@ export function buildPreprocessedOcrCanvases(
   const cropW = Math.max(80, Math.round(srcW * gw));
   const cropH = Math.max(40, Math.round(srcH * gh));
 
-  const targetW = Math.min(1600, Math.max(1150, cropW));
-  const targetH = Math.max(100, Math.round((cropH / cropW) * targetW));
+  const targetW =
+    mode === "vin"
+      ? Math.min(1400, Math.max(960, Math.round(cropW * 2.2)))
+      : Math.min(1600, Math.max(1150, cropW));
+  const targetH = Math.max(96, Math.round((cropH / cropW) * targetW));
+
+  const rawCanvas = document.createElement("canvas");
+  rawCanvas.width = targetW;
+  rawCanvas.height = targetH;
+  const rawCtx = rawCanvas.getContext("2d", { willReadFrequently: true });
 
   const contrastCanvas = document.createElement("canvas");
-  contrastCanvas.width = targetW;
-  contrastCanvas.height = targetH;
-  const cCtx = contrastCanvas.getContext("2d", { willReadFrequently: true });
-
   const invertedContrastCanvas = document.createElement("canvas");
-  invertedContrastCanvas.width = targetW;
-  invertedContrastCanvas.height = targetH;
-  const icCtx = invertedContrastCanvas.getContext("2d", { willReadFrequently: true });
-
   const adaptiveCanvas = document.createElement("canvas");
-  adaptiveCanvas.width = targetW;
-  adaptiveCanvas.height = targetH;
-  const aCtx = adaptiveCanvas.getContext("2d", { willReadFrequently: true });
-
   const invertedAdaptiveCanvas = document.createElement("canvas");
-  invertedAdaptiveCanvas.width = targetW;
-  invertedAdaptiveCanvas.height = targetH;
+
+  const cCtx = contrastCanvas.getContext("2d", { willReadFrequently: true });
+  const icCtx = invertedContrastCanvas.getContext("2d", { willReadFrequently: true });
+  const aCtx = adaptiveCanvas.getContext("2d", { willReadFrequently: true });
   const iaCtx = invertedAdaptiveCanvas.getContext("2d", { willReadFrequently: true });
 
-  if (cCtx && icCtx && aCtx && iaCtx) {
-    cCtx.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
-    const previewDataUrl = contrastCanvas.toDataURL("image/jpeg", 0.78);
+  if (rawCtx && cCtx && icCtx && aCtx && iaCtx) {
+    rawCtx.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
 
-    const imgData = cCtx.getImageData(0, 0, targetW, targetH);
-    const pixels = imgData.data;
-    const totalPixels = targetW * targetH;
-    const gray = new Uint8Array(totalPixels);
-    const hist = new Uint32Array(256);
+    const rawImgData = rawCtx.getImageData(0, 0, targetW, targetH);
+    const rawPixels = rawImgData.data;
+    const rawTotal = targetW * targetH;
+    const rawGray = new Uint8Array(rawTotal);
     let lumSum = 0;
 
-    for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
+    for (let i = 0, p = 0; i < rawTotal; i++, p += 4) {
       const lum = Math.round(
-        0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2]
+        0.299 * rawPixels[p] + 0.587 * rawPixels[p + 1] + 0.114 * rawPixels[p + 2]
       );
-      gray[i] = lum;
-      hist[lum]++;
+      rawGray[i] = lum;
       lumSum += lum;
     }
 
-    const avgLum = lumSum / Math.max(1, totalPixels);
+    const avgLum = lumSum / Math.max(1, rawTotal);
     const detectedDarkBackground = avgLum < 75;
 
-    // 1. Shared integral image for Bradley-Roth local adaptive thresholding
-    const integral = new Float64Array(totalPixels);
-    for (let y = 0; y < targetH; y++) {
-      let rowSum = 0;
-      const rowOffset = y * targetW;
-      for (let x = 0; x < targetW; x++) {
-        rowSum += gray[rowOffset + x];
-        integral[rowOffset + x] =
-          y > 0 ? integral[(y - 1) * targetW + x] + rowSum : rowSum;
-      }
+    // Isolate the middle VIN cell band & erase black horizontal/vertical table borders
+    let activeGray: Uint8Array = rawGray;
+    let workW = targetW;
+    let workH = targetH;
+    let tableLinesRemoved = false;
+    let isolatedBgLum = 220;
+
+    if (mode === "vin" && !detectedDarkBackground) {
+      const isolated = isolateVinCellBand(rawGray, targetW, targetH);
+      activeGray = isolated.cleanedGray;
+      workW = isolated.width;
+      workH = isolated.height;
+      tableLinesRemoved = isolated.tableLinesRemoved;
+      isolatedBgLum = isolated.bgLum;
     }
 
-    const radius = Math.max(12, Math.min(28, Math.round(targetH * 0.12)));
-    const adaptImg = aCtx.createImageData(targetW, targetH);
+    const workTotal = workW * workH;
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < workTotal; i++) {
+      hist[activeGray[i]]++;
+    }
+
+    // White quiet-zone padding helps Tesseract 5 LSTM recognize edge glyphs accurately
+    const padX = mode === "vin" && !detectedDarkBackground ? 24 : 0;
+    const padY = mode === "vin" && !detectedDarkBackground ? 20 : 0;
+    const outW = workW + padX * 2;
+    const outH = workH + padY * 2;
+
+    for (const c of [
+      contrastCanvas,
+      invertedContrastCanvas,
+      adaptiveCanvas,
+      invertedAdaptiveCanvas,
+    ]) {
+      c.width = outW;
+      c.height = outH;
+    }
+
+    // Pre-fill quiet-zone margins (white for normal OCR, white for inverted B/W output)
+    cCtx.fillStyle = "#FFFFFF";
+    cCtx.fillRect(0, 0, outW, outH);
+    icCtx.fillStyle = "#FFFFFF";
+    icCtx.fillRect(0, 0, outW, outH);
+    aCtx.fillStyle = "#FFFFFF";
+    aCtx.fillRect(0, 0, outW, outH);
+    iaCtx.fillStyle = "#FFFFFF";
+    iaCtx.fillRect(0, 0, outW, outH);
+
+    // 1. B/W threshold canvas:
+    // - For light-paper VIN strips, global paper-calibrated threshold keeps sharp glyph shapes (avoids hollowing/breaks).
+    // - For plates / dark windshields, Bradley-Roth local adaptive threshold suppresses uneven glare.
+    const adaptImg = aCtx.createImageData(workW, workH);
     const adaptPixels = adaptImg.data;
-    const invAdaptImg = iaCtx.createImageData(targetW, targetH);
+    const invAdaptImg = iaCtx.createImageData(workW, workH);
     const invAdaptPixels = invAdaptImg.data;
-    const darkTextFactor = 0.88;
-    const lightTextFactor = 1.12;
 
-    for (let y = 0; y < targetH; y++) {
-      const y1 = Math.max(0, y - radius);
-      const y2 = Math.min(targetH - 1, y + radius);
-      const rowOffset = y * targetW;
-
-      for (let x = 0; x < targetW; x++) {
-        const x1 = Math.max(0, x - radius);
-        const x2 = Math.min(targetW - 1, x + radius);
-        const count = (x2 - x1 + 1) * (y2 - y1 + 1);
-
-        const sum =
-          integral[y2 * targetW + x2] -
-          (y1 > 0 ? integral[(y1 - 1) * targetW + x2] : 0) -
-          (x1 > 0 ? integral[y2 * targetW + (x1 - 1)] : 0) +
-          (y1 > 0 && x1 > 0 ? integral[(y1 - 1) * targetW + (x1 - 1)] : 0);
-
-        const idx = rowOffset + x;
-        const p = idx * 4;
-
-        // Paper mode: dark glyphs become black (0), light paper becomes white (255)
-        const val = gray[idx] * count < sum * darkTextFactor ? 0 : 255;
+    if (mode === "vin" && !detectedDarkBackground) {
+      const darkT = Math.min(145, Math.round(isolatedBgLum * 0.72));
+      for (let i = 0, p = 0; i < workTotal; i++, p += 4) {
+        const val = activeGray[i] < darkT ? 0 : 255;
         adaptPixels[p] = val;
         adaptPixels[p + 1] = val;
         adaptPixels[p + 2] = val;
         adaptPixels[p + 3] = 255;
 
-        // Windshield mode: bright/silver glyphs on dark glass become black (0), dark glass becomes white (255)
-        const invVal = gray[idx] * count > sum * lightTextFactor ? 0 : 255;
+        const invVal = 255 - val;
         invAdaptPixels[p] = invVal;
         invAdaptPixels[p + 1] = invVal;
         invAdaptPixels[p + 2] = invVal;
         invAdaptPixels[p + 3] = 255;
       }
-    }
-    aCtx.putImageData(adaptImg, 0, 0);
-    iaCtx.putImageData(invAdaptImg, 0, 0);
+    } else {
+      const integral = new Float64Array(workTotal);
+      for (let y = 0; y < workH; y++) {
+        let rowSum = 0;
+        const rowOffset = y * workW;
+        for (let x = 0; x < workW; x++) {
+          rowSum += activeGray[rowOffset + x];
+          integral[rowOffset + x] =
+            y > 0 ? integral[(y - 1) * workW + x] + rowSum : rowSum;
+        }
+      }
 
-    // 2. Grayscale contrast stretch (2%-98%) to suppress specular windshield glare
-    const lowTarget = Math.floor(totalPixels * 0.02);
-    const highTarget = Math.floor(totalPixels * 0.98);
+      const radius = Math.max(12, Math.min(28, Math.round(workH * 0.16)));
+      const darkTextFactor = 0.88;
+      const lightTextFactor = 1.12;
+
+      for (let y = 0; y < workH; y++) {
+        const y1 = Math.max(0, y - radius);
+        const y2 = Math.min(workH - 1, y + radius);
+        const rowOffset = y * workW;
+
+        for (let x = 0; x < workW; x++) {
+          const x1 = Math.max(0, x - radius);
+          const x2 = Math.min(workW - 1, x + radius);
+          const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+
+          const sum =
+            integral[y2 * workW + x2] -
+            (y1 > 0 ? integral[(y1 - 1) * workW + x2] : 0) -
+            (x1 > 0 ? integral[y2 * workW + (x1 - 1)] : 0) +
+            (y1 > 0 && x1 > 0 ? integral[(y1 - 1) * workW + (x1 - 1)] : 0);
+
+          const idx = rowOffset + x;
+          const p = idx * 4;
+
+          const val = activeGray[idx] * count < sum * darkTextFactor ? 0 : 255;
+          adaptPixels[p] = val;
+          adaptPixels[p + 1] = val;
+          adaptPixels[p + 2] = val;
+          adaptPixels[p + 3] = 255;
+
+          const invVal = activeGray[idx] * count > sum * lightTextFactor ? 0 : 255;
+          invAdaptPixels[p] = invVal;
+          invAdaptPixels[p + 1] = invVal;
+          invAdaptPixels[p + 2] = invVal;
+          invAdaptPixels[p + 3] = 255;
+        }
+      }
+    }
+    aCtx.putImageData(adaptImg, padX, padY);
+    iaCtx.putImageData(invAdaptImg, padX, padY);
+
+    // 2. Grayscale contrast stretch (2%-98%) to suppress shadows & glare
+    const lowTarget = Math.floor(workTotal * 0.02);
+    const highTarget = Math.floor(workTotal * 0.98);
     let cum = 0;
     let pLow = 0;
     let pHigh = 255;
@@ -591,17 +897,20 @@ export function buildPreprocessedOcrCanvases(
     }
 
     const span = Math.max(16, pHigh - pLow);
-    const invImgData = icCtx.createImageData(targetW, targetH);
+    const cImgData = cCtx.createImageData(workW, workH);
+    const cPixels = cImgData.data;
+    const invImgData = icCtx.createImageData(workW, workH);
     const invPixels = invImgData.data;
 
-    for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
+    for (let i = 0, p = 0; i < workTotal; i++, p += 4) {
       const stretched = Math.max(
         0,
-        Math.min(255, Math.round(((gray[i] - pLow) * 255) / span))
+        Math.min(255, Math.round(((activeGray[i] - pLow) * 255) / span))
       );
-      pixels[p] = stretched;
-      pixels[p + 1] = stretched;
-      pixels[p + 2] = stretched;
+      cPixels[p] = stretched;
+      cPixels[p + 1] = stretched;
+      cPixels[p + 2] = stretched;
+      cPixels[p + 3] = 255;
 
       const inverted = 255 - stretched;
       invPixels[p] = inverted;
@@ -609,8 +918,13 @@ export function buildPreprocessedOcrCanvases(
       invPixels[p + 2] = inverted;
       invPixels[p + 3] = 255;
     }
-    cCtx.putImageData(imgData, 0, 0);
-    icCtx.putImageData(invImgData, 0, 0);
+    cCtx.putImageData(cImgData, padX, padY);
+    icCtx.putImageData(invImgData, padX, padY);
+
+    // Show the isolated cleaned band when table lines were stripped so user sees the fix
+    const previewDataUrl = tableLinesRemoved
+      ? contrastCanvas.toDataURL("image/jpeg", 0.78)
+      : rawCanvas.toDataURL("image/jpeg", 0.78);
 
     return {
       adaptiveCanvas,
@@ -618,6 +932,7 @@ export function buildPreprocessedOcrCanvases(
       contrastCanvas,
       invertedContrastCanvas,
       detectedDarkBackground,
+      tableLinesRemoved,
       previewDataUrl,
     };
   }
@@ -628,6 +943,7 @@ export function buildPreprocessedOcrCanvases(
     contrastCanvas,
     invertedContrastCanvas,
     detectedDarkBackground: false,
+    tableLinesRemoved: false,
     previewDataUrl: "",
   };
 }
