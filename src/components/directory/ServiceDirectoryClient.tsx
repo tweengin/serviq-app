@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  LocateFixed,
   MapPin,
   Megaphone,
   MessageSquare,
@@ -45,8 +44,8 @@ export function ServiceDirectoryClient({
   const [district, setDistrict] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [geoNotice, setGeoNotice] = useState<string | null>(null);
   const availableDistricts = city ? getDistrictsByCity(city) : [];
+  const hasActiveFilters = Boolean(query.trim() || city || district);
 
   const [reviewOpenId, setReviewOpenId] = useState<string | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
@@ -69,8 +68,6 @@ export function ServiceDirectoryClient({
     city?: string;
     district?: string;
     q?: string;
-    lat?: number;
-    lng?: number;
   }) {
     setLoading(true);
     try {
@@ -78,10 +75,6 @@ export function ServiceDirectoryClient({
       if (params.city) sp.set("city", params.city);
       if (params.district) sp.set("district", params.district);
       if (params.q) sp.set("q", params.q);
-      if (params.lat !== undefined && params.lng !== undefined) {
-        sp.set("lat", String(params.lat));
-        sp.set("lng", String(params.lng));
-      }
       const res = await fetch(`/api/services/nearby?${sp.toString()}`);
       if (res.ok) {
         setData((await res.json()) as DirectoryPayload);
@@ -100,29 +93,17 @@ export function ServiceDirectoryClient({
     });
   }
 
-  function handleUseGeolocation() {
-    setGeoNotice(null);
-    if (!navigator.geolocation) {
-      setGeoNotice("Tarayıcınız konum servisini desteklemiyor.");
-      return;
-    }
+  function handleClearFilters() {
+    setQuery("");
+    setCity("");
+    setDistrict("");
+    fetchDirectory({});
+  }
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGeoNotice("Konumunuza göre yakındaki servisler güncellendi.");
-        fetchDirectory({
-          city: city.trim(),
-          district: district.trim(),
-          q: query.trim(),
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
-      },
-      () => {
-        setGeoNotice("Konum izni alınamadı. İl veya servis adı ile arayabilirsiniz.");
-      },
-      { timeout: 6000 }
-    );
+  function scrollToNearbyMap() {
+    document
+      .getElementById("yakin-harita")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function submitReview(serviceId: string) {
@@ -547,24 +528,26 @@ export function ServiceDirectoryClient({
             {loading ? "Aranıyor..." : "Filtrele"}
           </button>
 
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              disabled={loading}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-muted transition hover:border-slate-300 hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
+            >
+              Temizle
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={handleUseGeolocation}
-            disabled={loading}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric"
+            onClick={scrollToNearbyMap}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2457E6]"
           >
-            <LocateFixed className="h-4 w-4 text-electric" />
-            Konumumu Kullan
+            <MapPin className="h-4 w-4 text-electric" />
+            Haritada Yakınları Bul
           </button>
 
-          {geoNotice && (
-            <span
-              role="status"
-              className="min-w-0 break-words text-xs font-semibold text-slate-muted"
-            >
-              {geoNotice}
-            </span>
-          )}
           {reviewFeedback && (
             <span
               role="status"
