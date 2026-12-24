@@ -563,14 +563,19 @@ export const TR_VEHICLE_BRANDS: TrVehicleBrand[] = [
   },
 ];
 
-export const TR_BRAND_NAMES: string[] = TR_VEHICLE_BRANDS.map((b) => b.brand);
+export const TR_BRAND_NAMES: string[] = TR_VEHICLE_BRANDS.map(
+  (b) => b.brand
+).sort((a, b) => a.localeCompare(b, "tr-TR"));
 
 export function getModelsByBrand(brand: string): TrVehicleModel[] {
   const norm = brand.trim().toLocaleLowerCase("tr-TR");
   const found = TR_VEHICLE_BRANDS.find(
     (b) => b.brand.toLocaleLowerCase("tr-TR") === norm
   );
-  return found ? found.models : [];
+  if (!found) return [];
+  return [...found.models].sort((a, b) =>
+    a.name.localeCompare(b.name, "tr-TR")
+  );
 }
 
 export function findTrVehicleModel(

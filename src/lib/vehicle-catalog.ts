@@ -138,18 +138,113 @@ export function inferBodyType(
   return fallback;
 }
 
+const MODEL_VISUAL_RULES: Array<{
+  brands: string[];
+  keywords: string[];
+  imageSrc: string;
+}> = [
+  {
+    brands: ["renault"],
+    keywords: ["clio"],
+    imageSrc: "/vehicles/models/renault-clio.jpg",
+  },
+  {
+    brands: ["renault"],
+    keywords: ["megane"],
+    imageSrc: "/vehicles/models/renault-megane-sedan.jpg",
+  },
+  {
+    brands: ["fiat"],
+    keywords: ["egea", "tipo"],
+    imageSrc: "/vehicles/models/fiat-egea-sedan.jpg",
+  },
+  {
+    brands: ["fiat"],
+    keywords: ["doblo"],
+    imageSrc: "/vehicles/models/fiat-doblo.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["passat"],
+    imageSrc: "/vehicles/models/vw-passat.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["golf"],
+    imageSrc: "/vehicles/models/vw-golf.jpg",
+  },
+  {
+    brands: ["toyota"],
+    keywords: ["corolla"],
+    imageSrc: "/vehicles/models/toyota-corolla.jpg",
+  },
+];
+
+const PICKUP_KEYWORDS = ["amarok", "hilux", "ranger", "l200", "navara", "d-max", "pick-up", "pickup"];
+const WAGON_KEYWORDS = ["station wagon", "touring", "variant", "avant", "estate", "alltrack", "shooting brake"];
+
 export function resolveVehicleVisual(
   brand: string,
   model: string,
   explicitBodyType?: StudioBodyType | null
 ): { imageSrc: string; bodyType: StudioBodyType; bodyLabel: string } {
+  const normBrand = brand.trim().toLocaleLowerCase("tr-TR");
+  const normModel = model.trim().toLocaleLowerCase("tr-TR");
+  const combined = `${normBrand} ${normModel}`;
+
   const bodyType = explicitBodyType ?? inferBodyType(brand, model, "HATCHBACK");
 
-  let imageSrc = "/vehicles/sedan.png";
+  // 1. Exact model-specific studio visual (avoid hatchback/station wagon mismatch for Megane/Egea/Corolla)
+  const isHatchOrCrossOverride =
+    normModel.includes("hatchback") ||
+    normModel.includes("cross") ||
+    normModel.includes("station wagon");
+
+  for (const rule of MODEL_VISUAL_RULES) {
+    if (!rule.brands.some((b) => normBrand.includes(b))) continue;
+    if (!rule.keywords.some((kw) => normModel.includes(kw))) continue;
+
+    // Only apply sedan-specific model renders when bodyType matches sedan
+    const isSedanRender =
+      rule.imageSrc.includes("megane-sedan") ||
+      rule.imageSrc.includes("egea-sedan") ||
+      rule.imageSrc.includes("corolla") ||
+      rule.imageSrc.includes("passat");
+    if (isSedanRender && (isHatchOrCrossOverride || bodyType !== "SEDAN")) {
+      continue;
+    }
+
+    return {
+      imageSrc: rule.imageSrc,
+      bodyType,
+      bodyLabel: BODY_TYPE_LABELS[bodyType],
+    };
+  }
+
+  // 2. Specialized neutral body-type silhouettes (Pickup / Wagon / Commercial)
+  if (PICKUP_KEYWORDS.some((kw) => combined.includes(kw))) {
+    return {
+      imageSrc: "/vehicles/pickup.jpg",
+      bodyType,
+      bodyLabel: "Pickup",
+    };
+  }
+  if (WAGON_KEYWORDS.some((kw) => combined.includes(kw))) {
+    return {
+      imageSrc: "/vehicles/wagon.jpg",
+      bodyType,
+      bodyLabel: "Station Wagon",
+    };
+  }
+
+  // 3. Neutral unbranded studio fallback by body type
+  let imageSrc = "/vehicles/sedan.jpg";
   if (bodyType === "HATCHBACK") {
-    imageSrc = "/vehicles/hatchback.png";
-  } else if (bodyType === "SUV" || bodyType === "COMMERCIAL") {
-    imageSrc = "/vehicles/suv.png";
+    imageSrc = "/vehicles/hatchback.jpg";
+  } else if (bodyType === "SUV") {
+    imageSrc = "/vehicles/suv.jpg";
+  } else if (bodyType === "COMMERCIAL") {
+    imageSrc = "/vehicles/commercial.jpg";
   }
 
   return {

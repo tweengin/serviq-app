@@ -1220,33 +1220,61 @@ export function CameraOcrScanner({
               <Camera className="h-8 w-8 text-electric" />
               <p className="max-w-md text-xs font-medium text-slate-300">
                 {scanMode === "vin"
-                  ? "Canlı kamerada şeride hizalayın veya \"Ruhsat / Fotoğraftan Seç\" ile çekip sadece şase satırını işaretleyin."
+                  ? "En yüksek doğruluk için ruhsattan şase satırını seçin (önerilen); isterseniz canlı kamera veya barkod da kullanabilirsiniz."
                   : "Aracın plakasını kameraya gösterin veya fotoğraftan okutun."}
               </p>
               <div className="flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={startCamera}
-                  disabled={ocrBusy || cameraStarting}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white transition hover:bg-electric-dark disabled:opacity-60"
-                >
-                  <Camera className="h-4 w-4" />
-                  {cameraStarting ? "Kamera Açılıyor..." : "Kamerayı Aç"}
-                </button>
+                {scanMode === "vin" ? (
+                  <>
+                    <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white transition hover:bg-electric-dark">
+                      <ImagePlus className="h-4 w-4" />
+                      Ruhsat Fotoğrafı Çek / Seç (Önerilen)
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleFileSelect}
+                        className="sr-only"
+                      />
+                    </label>
 
-                <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-navy-light px-5 text-sm font-bold text-white transition hover:bg-white/15">
-                  <ImagePlus className="h-4 w-4" />
-                  {scanMode === "vin"
-                    ? "Ruhsat / Fotoğraftan Seç"
-                    : "Fotoğraftan Oku"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleFileSelect}
-                    className="sr-only"
-                  />
-                </label>
+                    <button
+                      type="button"
+                      onClick={startCamera}
+                      disabled={ocrBusy || cameraStarting}
+                      className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-navy-light px-5 text-sm font-bold text-white transition hover:bg-white/15 disabled:opacity-60"
+                    >
+                      <Camera className="h-4 w-4" />
+                      {cameraStarting
+                        ? "Kamera Açılıyor..."
+                        : "Canlı Kamera / Barkod"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={startCamera}
+                      disabled={ocrBusy || cameraStarting}
+                      className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-electric px-5 text-sm font-bold text-white transition hover:bg-electric-dark disabled:opacity-60"
+                    >
+                      <Camera className="h-4 w-4" />
+                      {cameraStarting ? "Kamera Açılıyor..." : "Kamerayı Aç"}
+                    </button>
+
+                    <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-navy-light px-5 text-sm font-bold text-white transition hover:bg-white/15">
+                      <ImagePlus className="h-4 w-4" />
+                      Fotoğraftan Oku
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleFileSelect}
+                        className="sr-only"
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </div>
           )}
