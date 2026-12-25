@@ -309,6 +309,11 @@ const MODEL_VISUAL_RULES: Array<{
     imageSrc: "/vehicles/models/seat-ateca.jpg",
   },
   {
+    brands: ["cupra"],
+    keywords: ["formentor"],
+    imageSrc: "/vehicles/models/cupra-formentor.jpg",
+  },
+  {
     brands: ["toyota"],
     keywords: ["corolla"],
     imageSrc: "/vehicles/models/toyota-corolla.jpg",
