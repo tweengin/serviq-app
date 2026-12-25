@@ -209,6 +209,56 @@ const MODEL_VISUAL_RULES: Array<{
     imageSrc: "/vehicles/models/vw-amarok.jpg",
   },
   {
+    brands: ["volkswagen", "vw"],
+    keywords: ["t-cross", "tcross"],
+    imageSrc: "/vehicles/models/vw-t-cross.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["taigo"],
+    imageSrc: "/vehicles/models/vw-taigo.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["arteon"],
+    imageSrc: "/vehicles/models/vw-arteon.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["touareg"],
+    imageSrc: "/vehicles/models/vw-touareg.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["crafter"],
+    imageSrc: "/vehicles/models/vw-crafter.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["id.3", "id3"],
+    imageSrc: "/vehicles/models/vw-id3.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["id.4", "id4"],
+    imageSrc: "/vehicles/models/vw-id4.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["octavia"],
+    imageSrc: "/vehicles/models/skoda-octavia.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["superb"],
+    imageSrc: "/vehicles/models/skoda-superb.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["fabia"],
+    imageSrc: "/vehicles/models/skoda-fabia.jpg",
+  },
+  {
     brands: ["toyota"],
     keywords: ["corolla"],
     imageSrc: "/vehicles/models/toyota-corolla.jpg",
@@ -245,7 +295,10 @@ export function resolveVehicleVisual(
       rule.imageSrc.includes("egea-sedan") ||
       rule.imageSrc.includes("corolla") ||
       rule.imageSrc.includes("passat") ||
-      rule.imageSrc.includes("jetta");
+      rule.imageSrc.includes("jetta") ||
+      rule.imageSrc.includes("arteon") ||
+      rule.imageSrc.includes("octavia") ||
+      rule.imageSrc.includes("superb");
     if (isSedanRender && (isHatchOrCrossOverride || bodyType !== "SEDAN")) {
       continue;
     }
