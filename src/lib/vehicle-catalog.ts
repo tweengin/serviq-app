@@ -174,6 +174,41 @@ const MODEL_VISUAL_RULES: Array<{
     imageSrc: "/vehicles/models/vw-golf.jpg",
   },
   {
+    brands: ["volkswagen", "vw"],
+    keywords: ["polo"],
+    imageSrc: "/vehicles/models/vw-polo.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["tiguan"],
+    imageSrc: "/vehicles/models/vw-tiguan.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["caddy"],
+    imageSrc: "/vehicles/models/vw-caddy.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["t-roc", "troc"],
+    imageSrc: "/vehicles/models/vw-t-roc.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["jetta"],
+    imageSrc: "/vehicles/models/vw-jetta.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["transporter", "caravelle"],
+    imageSrc: "/vehicles/models/vw-transporter.jpg",
+  },
+  {
+    brands: ["volkswagen", "vw"],
+    keywords: ["amarok"],
+    imageSrc: "/vehicles/models/vw-amarok.jpg",
+  },
+  {
     brands: ["toyota"],
     keywords: ["corolla"],
     imageSrc: "/vehicles/models/toyota-corolla.jpg",
@@ -209,7 +244,8 @@ export function resolveVehicleVisual(
       rule.imageSrc.includes("megane-sedan") ||
       rule.imageSrc.includes("egea-sedan") ||
       rule.imageSrc.includes("corolla") ||
-      rule.imageSrc.includes("passat");
+      rule.imageSrc.includes("passat") ||
+      rule.imageSrc.includes("jetta");
     if (isSedanRender && (isHatchOrCrossOverride || bodyType !== "SEDAN")) {
       continue;
     }
