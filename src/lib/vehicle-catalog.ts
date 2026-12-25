@@ -259,6 +259,56 @@ const MODEL_VISUAL_RULES: Array<{
     imageSrc: "/vehicles/models/skoda-fabia.jpg",
   },
   {
+    brands: ["skoda"],
+    keywords: ["kamiq"],
+    imageSrc: "/vehicles/models/skoda-kamiq.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["karoq"],
+    imageSrc: "/vehicles/models/skoda-karoq.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["kodiaq"],
+    imageSrc: "/vehicles/models/skoda-kodiaq.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["scala"],
+    imageSrc: "/vehicles/models/skoda-scala.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["rapid"],
+    imageSrc: "/vehicles/models/skoda-rapid.jpg",
+  },
+  {
+    brands: ["skoda"],
+    keywords: ["enyaq"],
+    imageSrc: "/vehicles/models/skoda-enyaq.jpg",
+  },
+  {
+    brands: ["seat"],
+    keywords: ["leon"],
+    imageSrc: "/vehicles/models/seat-leon.jpg",
+  },
+  {
+    brands: ["seat"],
+    keywords: ["ibiza"],
+    imageSrc: "/vehicles/models/seat-ibiza.jpg",
+  },
+  {
+    brands: ["seat"],
+    keywords: ["arona"],
+    imageSrc: "/vehicles/models/seat-arona.jpg",
+  },
+  {
+    brands: ["seat"],
+    keywords: ["ateca"],
+    imageSrc: "/vehicles/models/seat-ateca.jpg",
+  },
+  {
     brands: ["toyota"],
     keywords: ["corolla"],
     imageSrc: "/vehicles/models/toyota-corolla.jpg",
@@ -298,7 +348,8 @@ export function resolveVehicleVisual(
       rule.imageSrc.includes("jetta") ||
       rule.imageSrc.includes("arteon") ||
       rule.imageSrc.includes("octavia") ||
-      rule.imageSrc.includes("superb");
+      rule.imageSrc.includes("superb") ||
+      rule.imageSrc.includes("rapid");
     if (isSedanRender && (isHatchOrCrossOverride || bodyType !== "SEDAN")) {
       continue;
     }
