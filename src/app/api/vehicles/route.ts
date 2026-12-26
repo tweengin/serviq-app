@@ -151,28 +151,109 @@ export async function POST(request: Request) {
       select: {
         id: true,
         ownerId: true,
+        plateHash: true,
+        brand: true,
+        model: true,
+        year: true,
         currentKm: true,
         _count: { select: { maintenanceRecords: true } },
       },
     });
 
     if (existing && existing.ownerId !== null) {
+      if (existing.ownerId === user.id) {
+        return NextResponse.json(
+          {
+            code: "ALREADY_OWNED_BY_SELF",
+            error: "Bu araç zaten hesabınızda kayıtlı.",
+          },
+          { status: 409 }
+        );
+      }
+
       return NextResponse.json(
         {
+          code: "VEHICLE_OWNED_BY_OTHER",
+          canRequestClaim: true,
+          claimReason: "OWNED_BY_OTHER",
+          vehicleSummary: {
+            brand: existing.brand,
+            model: existing.model,
+            year: existing.year,
+          },
           error:
-            existing.ownerId === user.id
-              ? "Bu araç zaten hesabınızda kayıtlı."
-              : "Bu şase numarasıyla kayıtlı bir araç başka bir hesaba tanımlı.",
+            "Bu şase numarası başka bir kullanıcıya kayıtlı (örn. 2. el satış). Ruhsat veya noter satış belgesiyle sahiplik devri talebi başlatabilirsiniz.",
         },
         { status: 409 }
       );
     }
 
+    // Check plate collision against a different VIN when adding a brand-new VIN
+    if (!existing) {
+      const existingByPlate = await prisma.vehicle.findFirst({
+        where: { plateHash: identifiers.plateHash },
+        select: {
+          id: true,
+          ownerId: true,
+          brand: true,
+          model: true,
+          year: true,
+        },
+      });
+
+      if (existingByPlate) {
+        if (existingByPlate.ownerId === user.id) {
+          return NextResponse.json(
+            {
+              code: "PLATE_IN_USE_BY_SELF",
+              error:
+                "Bu plaka hesabınızdaki başka bir araçta kayıtlı görünüyor.",
+            },
+            { status: 409 }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            code: "PLATE_IN_USE_BY_OTHER_VIN",
+            canRequestClaim: true,
+            claimReason: "PLATE_COLLISION",
+            vehicleSummary: {
+              brand: existingByPlate.brand,
+              model: existingByPlate.model,
+              year: existingByPlate.year,
+            },
+            error:
+              "Bu plaka sistemde farklı bir şase numarasına bağlı görünüyor. Plaka yeni aracınıza devredildiyse ruhsat fotoğrafıyla doğrulama talebi oluşturabilirsiniz.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const bodyType = (data.bodyType ??
       inferBodyType(data.brand, data.model, "SEDAN")) as VehicleBodyType;
 
-    // Auto-claim existing service-onboarded vehicle (ownerId === null) without creating duplicate
+    // Auto-claim existing service-onboarded vehicle (ownerId === null) ONLY when BOTH VIN and Plate match
     if (existing && existing.ownerId === null) {
+      if (existing.plateHash !== identifiers.plateHash) {
+        return NextResponse.json(
+          {
+            code: "UNCLAIMED_PLATE_MISMATCH",
+            canRequestClaim: true,
+            claimReason: "UNCLAIMED_PLATE_MISMATCH",
+            vehicleSummary: {
+              brand: existing.brand,
+              model: existing.model,
+              year: existing.year,
+            },
+            error:
+              "Bu şase numarası sistemde farklı bir plaka ile kayıtlı. Aracın size ait olduğunu doğrulamak için ruhsat fotoğrafıyla sahiplik talebi oluşturun.",
+          },
+          { status: 409 }
+        );
+      }
+
       const claimedVehicle = await prisma.$transaction(async (tx) => {
         const vehicle = await tx.vehicle.update({
           where: { id: existing.id },

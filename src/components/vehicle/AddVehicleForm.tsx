@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CarFront, CheckCircle2, Lock, Plus, X } from "lucide-react";
+import { CarFront, CheckCircle2, FileUp, Lock, Plus, X } from "lucide-react";
 import {
   BODY_TYPE_LABELS,
   inferBodyType,
@@ -49,6 +49,15 @@ export function AddVehicleForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [claimedNotice, setClaimedNotice] = useState<string | null>(null);
+  const [claimPrompt, setClaimPrompt] = useState<{
+    reason: string;
+    message: string;
+    vehicleLabel: string;
+  } | null>(null);
+  const [claimNote, setClaimNote] = useState("");
+  const [claimPhotoUrl, setClaimPhotoUrl] = useState<string | null>(null);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [submittingClaim, setSubmittingClaim] = useState(false);
 
   const isOtherBrand = brandSelect === OTHER_BRAND_VALUE;
   const availableModels = isOtherBrand ? [] : getModelsByBrand(brandSelect);
@@ -108,9 +117,28 @@ export function AddVehicleForm({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.canRequestClaim) {
+          const summary = data.vehicleSummary;
+          setClaimPrompt({
+            reason: String(data.claimReason ?? data.code ?? "OWNED_BY_OTHER"),
+            message:
+              data.error ??
+              "Bu kayıt için ruhsat veya noter satış belgesiyle sahiplik talebi oluşturabilirsiniz.",
+            vehicleLabel: summary
+              ? `${summary.year ?? ""} ${summary.brand ?? ""} ${summary.model ?? ""}`.trim()
+              : `${resolvedBrand} ${resolvedModel}`,
+          });
+          setError(null);
+          return;
+        }
+        setClaimPrompt(null);
         setError(data.error ?? "Araç eklenemedi.");
         return;
       }
+
+      setClaimPrompt(null);
+      setClaimPhotoUrl(null);
+      setClaimNote("");
 
       if (data.claimed) {
         const count = Number(data.importedRecordsCount ?? 0);
@@ -135,6 +163,74 @@ export function AddVehicleForm({
       setError("Sunucu bağlantı hatası.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleProofUpload(file: File | null) {
+    if (!file) return;
+    setUploadingProof(true);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("kind", "ownership");
+      formData.append("file", file);
+      const res = await fetch("/api/uploads", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Belge yüklenemedi.");
+        return;
+      }
+      setClaimPhotoUrl(data.url);
+    } catch {
+      setError("Belge yükleme hatası.");
+    } finally {
+      setUploadingProof(false);
+    }
+  }
+
+  async function handleSubmitOwnershipClaim() {
+    if (!claimPhotoUrl) {
+      setError("Lütfen ruhsat veya noter satış belgesi fotoğrafını yükleyin.");
+      return;
+    }
+    setSubmittingClaim(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ownership-claims", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vin,
+          plate,
+          proofPhotoUrl: claimPhotoUrl,
+          note: claimNote.trim() || undefined,
+          brand: resolvedBrand,
+          model: resolvedModel,
+          year: Number(year),
+          bodyType,
+          currentKm: Number(currentKm),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Sahiplik talebi gönderilemedi.");
+        return;
+      }
+      setClaimPrompt(null);
+      setClaimPhotoUrl(null);
+      setClaimNote("");
+      setClaimedNotice(
+        "Sahiplik doğrulama talebiniz oluşturuldu. İncelendiğinde veya mevcut sahip onayladığında araç otomatik hesabınıza aktarılacaktır."
+      );
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Sunucu bağlantı hatası.");
+    } finally {
+      setSubmittingClaim(false);
     }
   }
 
@@ -194,6 +290,68 @@ export function AddVehicleForm({
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
           {error}
+        </div>
+      )}
+
+      {claimPrompt && (
+        <div className="space-y-3 rounded-2xl border-2 border-amber-warn/60 bg-amber-warn/10 p-4">
+          <div>
+            <p className="text-xs font-extrabold text-navy">
+              Kayıt Çakışması: {claimPrompt.vehicleLabel}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-navy/85">
+              {claimPrompt.message}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-extrabold text-navy hover:border-electric">
+              <FileUp className="h-4 w-4 text-electric" />
+              {uploadingProof
+                ? "Belge yükleniyor..."
+                : claimPhotoUrl
+                  ? "Belge Yüklendi ✓ (Değiştir)"
+                  : "Ruhsat / Noter Belgesi Seç"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => handleProofUpload(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </div>
+
+          <input
+            type="text"
+            maxLength={400}
+            value={claimNote}
+            onChange={(e) => setClaimNote(e.target.value)}
+            placeholder="Kısa açıklama notu (örn. 2. el satın aldım, yeni plakam)..."
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-navy focus:border-electric focus:outline-none"
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={submittingClaim || uploadingProof || !claimPhotoUrl}
+              onClick={handleSubmitOwnershipClaim}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-electric px-4 text-xs font-extrabold text-white transition hover:bg-electric-dark disabled:opacity-50"
+            >
+              {submittingClaim
+                ? "Gönderiliyor..."
+                : "Ruhsat / Noter Belgesi ile Sahiplik Talebi Gönder"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setClaimPrompt(null);
+                setClaimPhotoUrl(null);
+              }}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-muted"
+            >
+              Vazgeç
+            </button>
+          </div>
         </div>
       )}
 

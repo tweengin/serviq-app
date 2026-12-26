@@ -82,6 +82,21 @@ enum PlateChangeStatus {
   REJECTED
 }
 
+enum OwnershipClaimStatus {
+  PENDING
+  DISPUTED_BY_OWNER
+  APPROVED_BY_OWNER
+  APPROVED_BY_ADMIN
+  REJECTED
+  CANCELLED
+}
+
+enum OwnershipClaimReason {
+  UNCLAIMED_PLATE_MISMATCH
+  OWNED_BY_OTHER
+  PLATE_COLLISION
+}
+
 enum OAuthProvider {
   GOOGLE
 }
@@ -102,8 +117,11 @@ model User {
   oauthAccounts  OAuthAccount[]
   reviews        ServiceReview[]
   auditLogs        AuditLog[]
-  sentMessages     ServiceMessage[]
-  legalConsentLogs LegalConsentLog[]
+  sentMessages              ServiceMessage[]
+  legalConsentLogs          LegalConsentLog[]
+  ownershipClaimsSubmitted  OwnershipClaimRequest[] @relation("ClaimantOwnershipClaims")
+  ownershipClaimsReceived   OwnershipClaimRequest[] @relation("CurrentOwnerClaims")
+  ownershipClaimsResolved   OwnershipClaimRequest[] @relation("ResolvedOwnershipClaims")
 }
 
 model ServiceCenter {
@@ -161,6 +179,7 @@ model Vehicle {
   consents             VehicleConsent[]
   recallRequests       RecallRequest[]
   plateChangeProposals PlateChangeProposal[]
+  ownershipClaims      OwnershipClaimRequest[]
 
   @@index([plateHash])
   @@index([ownerId])
@@ -173,14 +192,17 @@ model WorkOrderSession {
   serviceCenterId    String
   serviceCenter      ServiceCenter       @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
   status             WorkOrderStatus     @default(ACTIVE)
-  openedAt           DateTime            @default(now())
-  expiresAt          DateTime
-  closedAt           DateTime?
-  createdAt          DateTime            @default(now())
-  maintenanceRecords MaintenanceRecord[]
+  openedAt              DateTime            @default(now())
+  expiresAt             DateTime
+  closedAt              DateTime?
+  consentTokenHash      String?
+  consentTokenExpiresAt DateTime?
+  createdAt             DateTime            @default(now())
+  maintenanceRecords    MaintenanceRecord[]
 
   @@index([vehicleId, status])
   @@index([serviceCenterId, status])
+  @@index([consentTokenHash])
 }
 
 model MaintenanceCategory {
@@ -376,6 +398,40 @@ model PlateChangeProposal {
   resolvedAt          DateTime?
 
   @@index([vehicleId, status])
+}
+
+model OwnershipClaimRequest {
+  id                      String               @id @default(cuid())
+  vehicleId               String
+  vehicle                 Vehicle              @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  claimantUserId          String
+  claimantUser            User                 @relation("ClaimantOwnershipClaims", fields: [claimantUserId], references: [id], onDelete: Cascade)
+  currentOwnerId          String?
+  currentOwner            User?                @relation("CurrentOwnerClaims", fields: [currentOwnerId], references: [id], onDelete: SetNull)
+  reason                  OwnershipClaimReason
+  status                  OwnershipClaimStatus @default(PENDING)
+  requestedPlateEncrypted String
+  requestedPlateHash      String
+  requestedVinEncrypted   String?
+  requestedVinHash        String?
+  requestedBrand          String?
+  requestedModel          String?
+  requestedYear           Int?
+  requestedBodyType       VehicleBodyType?
+  requestedKm             Int?
+  proofPhotoUrl           String
+  note                    String?
+  resolutionNote          String?
+  resolvedByUserId        String?
+  resolvedByUser          User?                @relation("ResolvedOwnershipClaims", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedAt              DateTime?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+
+  @@index([vehicleId, status])
+  @@index([claimantUserId, createdAt])
+  @@index([currentOwnerId, status])
+  @@index([status, createdAt])
 }
 
 model ServiceInsurancePartner {

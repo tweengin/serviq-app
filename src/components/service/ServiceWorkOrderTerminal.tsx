@@ -75,6 +75,11 @@ export function ServiceWorkOrderTerminal({
     useState<WhatsappShareResult | null>(null);
   const [sharePhone, setSharePhone] = useState("");
   const [copied, setCopied] = useState(false);
+  const [consentInvites, setConsentInvites] = useState<
+    Record<string, { fullUrl: string; whatsappMessage: string }>
+  >({});
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
+  const [refreshingSessions, setRefreshingSessions] = useState(false);
 
   // First-time Service Vehicle Onboarding Card State
   const [pendingOnboard, setPendingOnboard] = useState<{
@@ -819,16 +824,115 @@ export function ServiceWorkOrderTerminal({
                     </div>
                   )}
 
-                {/* PRO without Owner Consent Notice */}
-                {s.lockReason === "NO_OWNER_CONSENT" &&
-                  s.lockedOtherRecordsCount > 0 && (
-                    <div className="flex items-center gap-3 rounded-2xl border border-amber-warn/30 bg-amber-warn/10 p-4 text-xs font-bold text-navy">
-                      <Lock className="h-5 w-5 shrink-0 text-amber-warn" />
-                      <span>
-                        Araç sahibi geçmiş paylaşım iznini kapattığı için diğer
-                        servislere ait {s.lockedOtherRecordsCount} kayıt
-                        gizlenmektedir.
-                      </span>
+                {/* PRO: Unclaimed Vehicle Invite OR Missing Owner Consent */}
+                {s.isProActive &&
+                  ((s.lockReason === "NO_OWNER_CONSENT" &&
+                    s.lockedOtherRecordsCount > 0) ||
+                    s.vehicle.isUnclaimed) && (
+                    <div className="space-y-3 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 p-4 text-xs font-bold text-navy">
+                      <div className="flex items-start gap-3">
+                        <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-warn" />
+                        <span>
+                          {s.vehicle.isUnclaimed
+                            ? "Araç henüz bir kullanıcı hesabına bağlı değil. Müşteriyi bankoda tek tıkla davet ederek aracını sahiplenmesini ve geçmiş paylaşım izni vermesini sağlayabilirsiniz."
+                            : `Araç sahibi geçmiş paylaşım iznini açmadığı için diğer servislere ait ${s.lockedOtherRecordsCount} kayıt gizlenmektedir.`}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={inviteBusyId === s.sessionId}
+                          onClick={async () => {
+                            setInviteBusyId(s.sessionId);
+                            setBanner(null);
+                            try {
+                              const res = await fetch(
+                                `/api/work-orders/${s.sessionId}/consent-invite`,
+                                { method: "POST" }
+                              );
+                              const data = await res.json();
+                              if (!res.ok) {
+                                setBanner({
+                                  type: "error",
+                                  text: data.error ?? "Onay linki oluşturulamadı.",
+                                });
+                                return;
+                              }
+                              setConsentInvites((prev) => ({
+                                ...prev,
+                                [s.sessionId]: {
+                                  fullUrl: data.fullUrl,
+                                  whatsappMessage: data.whatsappMessage,
+                                },
+                              }));
+                            } catch {
+                              setBanner({
+                                type: "error",
+                                text: "Sunucu bağlantı hatası.",
+                              });
+                            } finally {
+                              setInviteBusyId(null);
+                            }
+                          }}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-digital-green px-3.5 text-xs font-extrabold text-white transition hover:brightness-95 disabled:opacity-60"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          {inviteBusyId === s.sessionId
+                            ? "Oluşturuluyor..."
+                            : "Anlık Onay Linki Oluştur (WhatsApp)"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={refreshingSessions}
+                          onClick={async () => {
+                            setRefreshingSessions(true);
+                            try {
+                              const res = await fetch("/api/work-orders/active");
+                              const data = await res.json();
+                              if (res.ok && Array.isArray(data.sessions)) {
+                                setSessions(data.sessions);
+                              }
+                            } finally {
+                              setRefreshingSessions(false);
+                            }
+                          }}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-navy hover:border-electric disabled:opacity-60"
+                        >
+                          {refreshingSessions ? "Yenileniyor..." : "Geçmişi Yenile"}
+                        </button>
+                      </div>
+
+                      {consentInvites[s.sessionId] && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
+                          <a
+                            href={`https://wa.me/?text=${encodeURIComponent(
+                              consentInvites[s.sessionId].whatsappMessage
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-xs font-extrabold text-white"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            WhatsApp&apos;ta Aç
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(
+                                consentInvites[s.sessionId].fullUrl
+                              );
+                              setCopied(true);
+                              setTimeout(() => setCopied(false), 1800);
+                            }}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-cloud px-3 text-xs font-bold text-navy"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            {copied ? "Kopyalandı!" : "Linki Kopyala"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 

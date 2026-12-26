@@ -100,8 +100,9 @@ export default function KvkkPage() {
             telefonunuz, plaka ve şase numaranız diğer servislere asla
             gösterilmez. Servisler ortak havuzda{" "}
             <strong>fatura fotoğraflarını kesinlikle göremez</strong>; fatura
-            görseline yalnızca araç sahibi ve uyuşmazlık denetiminde log kaydı
-            düşülerek Süper Admin erişebilir.
+            görseline yalnızca faturayı yükleyen araç sahibi erişebilir,
+            servisler ve platform yöneticileri fatura görsellerini
+            görüntüleyemez.
           </p>
         </div>
         <p>

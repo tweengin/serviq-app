@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { ConsentScope, ConsentStatus, UserRole } from "@prisma/client";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
-import { getCurrentUser, hashSessionToken } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { resolveApprovalToken } from "@/lib/approval-token";
+import { getCurrentUser } from "@/lib/auth";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { CustomerApprovalClient } from "@/components/approval/CustomerApprovalClient";
-import { parseCategoryGroups } from "@/lib/maintenance-categories";
 
 export default async function CustomerApprovalPage({
   params,
@@ -14,43 +13,8 @@ export default async function CustomerApprovalPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const approvalTokenHash = token.length >= 16 ? hashSessionToken(token) : "";
   const currentUser = await getCurrentUser();
-
-  const record = approvalTokenHash
-    ? await prisma.maintenanceRecord.findFirst({
-        where: {
-          approvalTokenHash,
-          approvalExpiresAt: { gt: new Date() },
-        },
-        include: {
-          serviceCenter: {
-            select: { id: true, name: true, city: true, district: true },
-          },
-          vehicle: {
-            select: {
-              id: true,
-              ownerId: true,
-              brand: true,
-              model: true,
-              year: true,
-              consents: {
-                where: {
-                  scope: {
-                    in: [
-                      ConsentScope.SERVICE_HISTORY_READ,
-                      ConsentScope.RECALL_CONTACT,
-                      ConsentScope.MARKETING_OPT_IN,
-                    ],
-                  },
-                },
-                orderBy: { grantedAt: "desc" },
-              },
-            },
-          },
-        },
-      })
-    : null;
+  const record = await resolveApprovalToken(token);
 
   const historyConsent = record?.vehicle.consents.find(
     (c) => c.scope === ConsentScope.SERVICE_HISTORY_READ
@@ -116,6 +80,7 @@ export default async function CustomerApprovalPage({
           <CustomerApprovalClient
             token={token}
             initial={{
+              mode: record.mode,
               serviceName: record.serviceCenter.name,
               serviceLocation: `${record.serviceCenter.district}, ${record.serviceCenter.city}`,
               vehicleBrand: record.vehicle.brand,
@@ -124,7 +89,7 @@ export default async function CustomerApprovalPage({
               title: record.title,
               description: record.description,
               partsSummary: record.partsSummary,
-              categoryGroups: parseCategoryGroups(record.categoryItemsJson),
+              categoryGroups: record.categoryGroups,
               kmAtService: record.kmAtService,
               kmWarning: record.kmWarning,
               odometerPhotoUrl: canManageConsents ? record.odometerPhotoUrl : null,

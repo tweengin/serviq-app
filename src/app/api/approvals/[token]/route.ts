@@ -7,7 +7,8 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
-import { getCurrentUser, hashSessionToken } from "@/lib/auth";
+import { resolveApprovalToken } from "@/lib/approval-token";
+import { getCurrentUser } from "@/lib/auth";
 import {
   extractRequestMeta,
   recordLegalConsentsBatch,
@@ -20,52 +21,12 @@ const consentDecisionSchema = z.object({
   marketingOptIn: z.boolean().optional().default(false),
 });
 
-async function loadApprovalRecord(token: string) {
-  if (!token || token.length < 16) return null;
-  const approvalTokenHash = hashSessionToken(token);
-
-  const record = await prisma.maintenanceRecord.findFirst({
-    where: {
-      approvalTokenHash,
-      approvalExpiresAt: { gt: new Date() },
-    },
-    include: {
-      serviceCenter: {
-        select: { id: true, name: true, city: true, district: true },
-      },
-      vehicle: {
-        select: {
-          id: true,
-          ownerId: true,
-          brand: true,
-          model: true,
-          year: true,
-          consents: {
-            where: {
-              scope: {
-                in: [
-                  ConsentScope.SERVICE_HISTORY_READ,
-                  ConsentScope.RECALL_CONTACT,
-                  ConsentScope.MARKETING_OPT_IN,
-                ],
-              },
-            },
-            orderBy: { grantedAt: "desc" },
-          },
-        },
-      },
-    },
-  });
-
-  return record;
-}
-
 export async function GET(
   _request: Request,
   context: { params: Promise<{ token: string }> }
 ) {
   const { token } = await context.params;
-  const record = await loadApprovalRecord(token);
+  const record = await resolveApprovalToken(token);
 
   if (!record || !record.serviceCenter) {
     return NextResponse.json(
@@ -101,6 +62,7 @@ export async function GET(
   // Zero-Knowledge: Never expose VIN, plate, owner phone, or unauthenticated media links
   return NextResponse.json({
     approval: {
+      mode: record.mode,
       serviceName: record.serviceCenter.name,
       serviceLocation: `${record.serviceCenter.district}, ${record.serviceCenter.city}`,
       vehicleBrand: record.vehicle.brand,
@@ -128,7 +90,7 @@ export async function POST(
   context: { params: Promise<{ token: string }> }
 ) {
   const { token } = await context.params;
-  const record = await loadApprovalRecord(token);
+  const record = await resolveApprovalToken(token);
 
   if (!record || !record.serviceCenter) {
     return NextResponse.json(
@@ -309,7 +271,10 @@ export async function POST(
       action: "VEHICLE_CLAIMED_VIA_APPROVAL_TOKEN",
       targetType: "Vehicle",
       targetId: record.vehicle.id,
-      metadata: { maintenanceRecordId: record.id },
+      metadata: {
+        mode: record.mode,
+        targetId: record.id,
+      },
     });
   }
 

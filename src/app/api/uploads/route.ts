@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { UserRole } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import {
   detectImageMagicBytes,
@@ -29,10 +30,21 @@ export async function POST(request: Request) {
     const file = formData.get("file");
     const kind = String(formData.get("kind") ?? "");
 
-    if (kind !== "odometer" && kind !== "invoice") {
+    if (kind !== "odometer" && kind !== "invoice" && kind !== "ownership") {
       return NextResponse.json(
         { error: "Geçersiz kanıt türü." },
         { status: 400 }
+      );
+    }
+
+    if (
+      kind === "ownership" &&
+      user.role !== UserRole.OWNER &&
+      user.role !== UserRole.PLATFORM_ADMIN
+    ) {
+      return NextResponse.json(
+        { error: "Sahiplik doğrulama belgesi yalnızca araç sahipleri tarafından yüklenebilir." },
+        { status: 403 }
       );
     }
 

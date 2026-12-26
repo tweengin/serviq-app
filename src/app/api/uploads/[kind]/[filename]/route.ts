@@ -39,7 +39,7 @@ export async function GET(
   const { kind, filename } = await context.params;
 
   if (
-    (kind !== "odometer" && kind !== "invoice") ||
+    (kind !== "odometer" && kind !== "invoice" && kind !== "ownership") ||
     !SAFE_FILENAME_RE.test(filename)
   ) {
     return NextResponse.json({ error: "Geçersiz dosya." }, { status: 400 });
@@ -48,7 +48,7 @@ export async function GET(
   const expectedPath = `/api/uploads/${kind}/${filename}`;
   const now = new Date();
 
-  const [dbFile, linkedRecord] = await Promise.all([
+  const [dbFile, linkedRecord, linkedClaim] = await Promise.all([
     prisma.evidenceFile.findFirst({
       where: { kind, filename },
       select: {
@@ -60,24 +60,42 @@ export async function GET(
         archivedAt: true,
       },
     }),
-    prisma.maintenanceRecord.findFirst({
-      where:
-        kind === "invoice"
-          ? { invoicePhotoUrl: expectedPath }
-          : { odometerPhotoUrl: expectedPath },
-      select: {
-        id: true,
-        serviceCenterId: true,
-        evidenceExpiresAt: true,
-        archivedAt: true,
-        vehicle: {
+    kind === "ownership"
+      ? Promise.resolve(null)
+      : prisma.maintenanceRecord.findFirst({
+          where:
+            kind === "invoice"
+              ? { invoicePhotoUrl: expectedPath }
+              : { odometerPhotoUrl: expectedPath },
           select: {
             id: true,
-            ownerId: true,
+            serviceCenterId: true,
+            evidenceExpiresAt: true,
+            archivedAt: true,
+            vehicle: {
+              select: {
+                id: true,
+                ownerId: true,
+              },
+            },
           },
-        },
-      },
-    }),
+        }),
+    kind === "ownership"
+      ? prisma.ownershipClaimRequest.findFirst({
+          where: { proofPhotoUrl: expectedPath },
+          select: {
+            id: true,
+            claimantUserId: true,
+            currentOwnerId: true,
+            vehicle: {
+              select: {
+                id: true,
+                ownerId: true,
+              },
+            },
+          },
+        })
+      : Promise.resolve(null),
   ]);
 
   // Enforce retention / archival expiry
@@ -97,53 +115,81 @@ export async function GET(
   }
 
   const userServiceIds = new Set(user.serviceCenters.map((sc) => sc.id));
-  const isFreshUploader = !linkedRecord && dbFile?.uploadedById === user.id;
-  const isVehicleOwner =
-    Boolean(linkedRecord) && linkedRecord?.vehicle.ownerId === user.id;
   const isAdmin = user.role === UserRole.PLATFORM_ADMIN;
 
-  if (kind === "invoice") {
-    // INVOICE PHOTO MATRIX: Vehicle owner only, or PLATFORM_ADMIN (with AuditLog). Services NEVER access invoices.
-    if (!isVehicleOwner && !isFreshUploader && !isAdmin) {
+  if (kind === "ownership") {
+    // OWNERSHIP PROOF MATRIX: Claimant, current/former vehicle owner linked to claim, or audited PLATFORM_ADMIN.
+    // Services and unrelated users NEVER access ownership proof documents.
+    const isFreshClaimUpload = !linkedClaim && dbFile?.uploadedById === user.id;
+    const isClaimant = Boolean(linkedClaim && linkedClaim.claimantUserId === user.id);
+    const isClaimCurrentOwner = Boolean(
+      linkedClaim &&
+        (linkedClaim.currentOwnerId === user.id ||
+          linkedClaim.vehicle.ownerId === user.id)
+    );
+
+    if (!isFreshClaimUpload && !isClaimant && !isClaimCurrentOwner && !isAdmin) {
       return NextResponse.json(
-        { error: "Fatura fotoğrafına erişim yetkiniz bulunmuyor." },
+        { error: "Sahiplik doğrulama belgesine erişim yetkiniz bulunmuyor." },
         { status: 403 }
       );
     }
 
-    if (isAdmin && !isVehicleOwner && !isFreshUploader) {
+    if (isAdmin && !isFreshClaimUpload && !isClaimant && !isClaimCurrentOwner) {
       await writeAuditLog({
         actorUserId: user.id,
         actorRole: user.role,
-        action: "ADMIN_VIEWED_INVOICE_EVIDENCE",
-        targetType: linkedRecord ? "MaintenanceRecord" : "EvidenceFile",
-        targetId: linkedRecord?.id ?? dbFile?.id ?? filename,
+        action: "ADMIN_VIEWED_OWNERSHIP_PROOF",
+        targetType: linkedClaim ? "OwnershipClaimRequest" : "EvidenceFile",
+        targetId: linkedClaim?.id ?? dbFile?.id ?? filename,
         metadata: { kind, filename },
       });
     }
   } else {
-    // ODOMETER PHOTO MATRIX: Owner, originating service (own record), fresh uploader, or audited PLATFORM_ADMIN.
-    const isOriginatingService =
-      user.role === UserRole.SERVICE_ADMIN &&
-      Boolean(linkedRecord?.serviceCenterId) &&
-      userServiceIds.has(linkedRecord?.serviceCenterId ?? "");
+    const isFreshUploader = !linkedRecord && dbFile?.uploadedById === user.id;
+    const isVehicleOwner =
+      Boolean(linkedRecord) && linkedRecord?.vehicle.ownerId === user.id;
 
-    if (!isVehicleOwner && !isOriginatingService && !isFreshUploader && !isAdmin) {
-      return NextResponse.json(
-        { error: "Kadran fotoğrafına erişim yetkiniz bulunmuyor." },
-        { status: 403 }
+    if (kind === "invoice") {
+      // INVOICE PHOTO MATRIX (Strict KVKK):
+      // Accessible ONLY by the uploader themselves (even after 2nd-hand transfer, so seller retains own receipt),
+      // or by the current vehicle owner ONLY for legacy records where uploadedById is null.
+      // Services, new buyers, AND PLATFORM_ADMIN can NEVER view invoice images.
+      const isUploader = Boolean(
+        dbFile?.uploadedById && dbFile.uploadedById === user.id
       );
-    }
+      const isLegacyVehicleOwner = !dbFile?.uploadedById && isVehicleOwner;
 
-    if (isAdmin && !isVehicleOwner && !isOriginatingService && !isFreshUploader) {
-      await writeAuditLog({
-        actorUserId: user.id,
-        actorRole: user.role,
-        action: "ADMIN_VIEWED_ODOMETER_EVIDENCE",
-        targetType: linkedRecord ? "MaintenanceRecord" : "EvidenceFile",
-        targetId: linkedRecord?.id ?? dbFile?.id ?? filename,
-        metadata: { kind, filename },
-      });
+      if (!isUploader && !isLegacyVehicleOwner && !isFreshUploader) {
+        return NextResponse.json(
+          { error: "Fatura fotoğrafına erişim yetkiniz bulunmuyor." },
+          { status: 403 }
+        );
+      }
+    } else {
+      // ODOMETER PHOTO MATRIX: Owner, originating service (own record), fresh uploader, or audited PLATFORM_ADMIN.
+      const isOriginatingService =
+        user.role === UserRole.SERVICE_ADMIN &&
+        Boolean(linkedRecord?.serviceCenterId) &&
+        userServiceIds.has(linkedRecord?.serviceCenterId ?? "");
+
+      if (!isVehicleOwner && !isOriginatingService && !isFreshUploader && !isAdmin) {
+        return NextResponse.json(
+          { error: "Kadran fotoğrafına erişim yetkiniz bulunmuyor." },
+          { status: 403 }
+        );
+      }
+
+      if (isAdmin && !isVehicleOwner && !isOriginatingService && !isFreshUploader) {
+        await writeAuditLog({
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: "ADMIN_VIEWED_ODOMETER_EVIDENCE",
+          targetType: linkedRecord ? "MaintenanceRecord" : "EvidenceFile",
+          targetId: linkedRecord?.id ?? dbFile?.id ?? filename,
+          metadata: { kind, filename },
+        });
+      }
     }
   }
 

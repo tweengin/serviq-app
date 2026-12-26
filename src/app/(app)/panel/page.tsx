@@ -12,6 +12,8 @@ import {
 import {
   ConsentScope,
   ConsentStatus,
+  OwnershipClaimReason,
+  OwnershipClaimStatus,
   PlateChangeStatus,
   RecordSource,
   UserRole,
@@ -23,6 +25,7 @@ import { resolveVehicleVisual } from "@/lib/vehicle-catalog";
 import { VehicleHeroCard } from "@/components/vehicle/VehicleHeroCard";
 import { AddVehicleForm } from "@/components/vehicle/AddVehicleForm";
 import { PlateChangeAlertCard } from "@/components/vehicle/PlateChangeAlertCard";
+import { OwnershipClaimsCard } from "@/components/vehicle/OwnershipClaimsCard";
 import { ServiceActivityChart } from "@/components/vehicle/ServiceActivityChart";
 import { OwnerInboxCard } from "@/components/owner/OwnerInboxCard";
 import { CountUp } from "@/components/bits/CountUp";
@@ -34,7 +37,7 @@ export const dynamic = "force-dynamic";
 export default async function PanelPage() {
   const user = await requireUser([UserRole.OWNER, UserRole.PLATFORM_ADMIN]);
 
-  const [vehicles, ownerMessages, ownerRepliedReviews] = await Promise.all([
+  const [vehicles, ownerMessages, ownerRepliedReviews, incomingClaims, outgoingClaims] = await Promise.all([
     prisma.vehicle.findMany({
       where: { ownerId: user.id },
       include: {
@@ -72,6 +75,34 @@ export default async function PanelPage() {
       orderBy: { repliedAt: "desc" },
       take: 8,
     }),
+    prisma.ownershipClaimRequest.findMany({
+      where: {
+        currentOwnerId: user.id,
+        reason: OwnershipClaimReason.OWNED_BY_OTHER,
+        status: {
+          in: [
+            OwnershipClaimStatus.PENDING,
+            OwnershipClaimStatus.DISPUTED_BY_OWNER,
+          ],
+        },
+        vehicle: { ownerId: user.id },
+      },
+      include: {
+        vehicle: {
+          select: { brand: true, model: true, year: true, plateEncrypted: true },
+        },
+        claimantUser: { select: { fullName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.ownershipClaimRequest.findMany({
+      where: { claimantUserId: user.id },
+      include: {
+        vehicle: { select: { brand: true, model: true, year: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    }),
   ]);
 
   const primaryVehicle = vehicles[0] ?? null;
@@ -106,6 +137,38 @@ export default async function PanelPage() {
 
   return (
     <div className="min-w-0 space-y-6 overflow-x-clip">
+      <OwnershipClaimsCard
+        incoming={incomingClaims.map((c) => ({
+          id: c.id,
+          vehicleLabel: `${c.vehicle.year} ${c.vehicle.brand} ${c.vehicle.model}`,
+          currentPlate: decryptSensitive(c.vehicle.plateEncrypted),
+          requestedPlate: decryptSensitive(c.requestedPlateEncrypted),
+          claimantMaskedName: c.claimantUser.fullName
+            .trim()
+            .split(/\s+/)
+            .map((p) => (p.length <= 1 ? `${p}*` : `${p[0]}***`))
+            .join(" "),
+          proofPhotoUrl: c.proofPhotoUrl,
+          note: c.note,
+          status: c.status,
+          createdAt: c.createdAt.toISOString(),
+        }))}
+        outgoing={outgoingClaims.map((c) => ({
+          id: c.id,
+          reason: c.reason,
+          status: c.status,
+          vehicleLabel:
+            c.reason === OwnershipClaimReason.PLATE_COLLISION &&
+            c.requestedBrand &&
+            c.requestedModel
+              ? `${c.requestedYear ?? ""} ${c.requestedBrand} ${c.requestedModel}`.trim()
+              : `${c.vehicle.year} ${c.vehicle.brand} ${c.vehicle.model}`,
+          requestedPlate: decryptSensitive(c.requestedPlateEncrypted),
+          resolutionNote: c.resolutionNote,
+          createdAt: c.createdAt.toISOString(),
+        }))}
+      />
+
       {/* Pending Plate Change Alerts */}
       {primaryVehicle &&
         ownerPlate &&

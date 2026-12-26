@@ -9,9 +9,15 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { ProApprovalStatus, ServiceTier, UserRole } from "@prisma/client";
+import {
+  OwnershipClaimStatus,
+  ProApprovalStatus,
+  ServiceTier,
+  UserRole,
+} from "@prisma/client";
 import { writeAuditLog } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
+import { decryptSensitive } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { ServiqLogo } from "@/components/brand/ServiqLogo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -19,6 +25,7 @@ import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AdminCatalogManager } from "@/components/admin/AdminCatalogManager";
 import { AdminAnnouncementManager } from "@/components/admin/AdminAnnouncementManager";
 import { AdminAuditLogPanel } from "@/components/admin/AdminAuditLogPanel";
+import { AdminOwnershipClaimsPanel } from "@/components/admin/AdminOwnershipClaimsPanel";
 
 async function updateServiceProStatus(formData: FormData) {
   "use server";
@@ -149,6 +156,7 @@ export default async function AdminPage() {
     recallCount,
     auditLogs,
     announcements,
+    ownershipClaims,
   ] = await Promise.all([
     prisma.serviceCenter.findMany({
       include: { owner: { select: { fullName: true, phone: true, email: true } } },
@@ -171,6 +179,29 @@ export default async function AdminPage() {
     }),
     prisma.siteAnnouncement.findMany({
       orderBy: { createdAt: "desc" },
+    }),
+    prisma.ownershipClaimRequest.findMany({
+      where: {
+        status: {
+          in: [
+            OwnershipClaimStatus.PENDING,
+            OwnershipClaimStatus.DISPUTED_BY_OWNER,
+          ],
+        },
+      },
+      include: {
+        vehicle: {
+          select: {
+            brand: true,
+            model: true,
+            year: true,
+            plateEncrypted: true,
+            owner: { select: { fullName: true } },
+          },
+        },
+        claimantUser: { select: { fullName: true } },
+      },
+      orderBy: { createdAt: "asc" },
     }),
   ]);
 
@@ -413,6 +444,27 @@ export default async function AdminPage() {
             </div>
           )}
         </section>
+
+        {/* Admin Ownership Claims & Plate Collision Resolution */}
+        <AdminOwnershipClaimsPanel
+          initialClaims={ownershipClaims.map((c) => ({
+            id: c.id,
+            reason: c.reason,
+            status: c.status,
+            vehicleLabel: `${c.vehicle.year} ${c.vehicle.brand} ${c.vehicle.model}`,
+            currentPlate: decryptSensitive(c.vehicle.plateEncrypted),
+            requestedPlate: decryptSensitive(c.requestedPlateEncrypted),
+            requestedVehicleLabel:
+              c.requestedBrand && c.requestedModel
+                ? `${c.requestedYear ?? ""} ${c.requestedBrand} ${c.requestedModel}`.trim()
+                : null,
+            claimantName: c.claimantUser.fullName,
+            currentOwnerName: c.vehicle.owner?.fullName ?? null,
+            proofPhotoUrl: c.proofPhotoUrl,
+            note: c.note,
+            createdAt: c.createdAt.toISOString(),
+          }))}
+        />
 
         {/* Insurance & Maintenance Categories Management (Full CRUD + Auto-Archive) */}
         <AdminCatalogManager

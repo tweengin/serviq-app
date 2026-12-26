@@ -17,6 +17,7 @@ import { MaintenanceCategoryBadges } from "@/components/vehicle/MaintenanceCateg
 import type { MaintenanceCategoryGroup } from "@/lib/maintenance-categories";
 
 interface ApprovalDetails {
+  mode: "MAINTENANCE" | "CONSENT_INVITE";
   serviceName: string;
   serviceLocation: string;
   vehicleBrand: string;
@@ -120,6 +121,10 @@ export function CustomerApprovalClient({
                     ? "Tek tıkla aracı hesabınıza bağlayıp yapılan tüm bakım kayıtlarını görüntüleyebilirsiniz."
                     : "Ücretsiz SERVIQ üyeliğinizi tamamladığınız anda bu araç ve yapılan bakım kayıtları otomatik olarak panelinize bağlanır."}
                 </p>
+                <p className="mt-1.5 text-[11px] font-bold text-amber-warn">
+                  Aracın ruhsat sahibi siz değilseniz bu bağlantıyı araç sahibine
+                  iletin; onaylayan hesap aracın sahibi olarak tanımlanır.
+                </p>
               </div>
             </div>
 
@@ -163,9 +168,17 @@ export function CustomerApprovalClient({
 
           <span className="inline-flex items-center gap-1.5 rounded-full bg-digital-green/15 px-3 py-1.5 text-xs font-extrabold text-navy">
             <CheckCircle2 className="h-4 w-4 text-digital-green" />
-            Servis Doğrulandı
+            {initial.mode === "CONSENT_INVITE"
+              ? "Anlık Oturum Onayı"
+              : "Servis Doğrulandı"}
           </span>
         </div>
+
+        {initial.mode === "CONSENT_INVITE" && initial.description && (
+          <p className="mt-3 rounded-2xl border border-electric/20 bg-electric/5 px-4 py-3 text-xs font-semibold text-navy">
+            {initial.description}
+          </p>
+        )}
 
         {initial.kmWarning && (
           <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-amber-warn/40 bg-amber-warn/10 px-4 py-3 text-xs font-bold text-navy">
@@ -221,36 +234,38 @@ export function CustomerApprovalClient({
           )}
         </div>
 
-        {/* Odometer Photo Proof (Auth-gated to verified owner/admin) */}
-        <div className="mt-4">
-          <p className="text-xs font-bold text-slate-muted">
-            KM Kadranı Fotoğraf Kanıtı
-          </p>
-          {initial.canManageConsents && initial.odometerPhotoUrl ? (
-            <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-cloud">
-              <img
-                src={initial.odometerPhotoUrl}
-                alt="KM Kadranı Kanıtı"
-                className="max-h-60 w-full object-contain"
-              />
-            </div>
-          ) : (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-cloud px-4 py-3 text-xs text-slate-muted">
-              <span className="font-semibold">
-                Kadran fotoğrafı KVKK güvenliği gereği yalnızca araç sahibi
-                giriş yaptığında görüntülenir.
-              </span>
-              {!initial.isLoggedIn && (
-                <Link
-                  href={`/giris?claimToken=${encodeURIComponent(token)}`}
-                  className="font-extrabold text-electric underline"
-                >
-                  Giriş Yap →
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
+        {/* Odometer Photo Proof (Auth-gated to verified owner/admin, maintenance mode only) */}
+        {initial.mode === "MAINTENANCE" && (
+          <div className="mt-4">
+            <p className="text-xs font-bold text-slate-muted">
+              KM Kadranı Fotoğraf Kanıtı
+            </p>
+            {initial.canManageConsents && initial.odometerPhotoUrl ? (
+              <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-cloud">
+                <img
+                  src={initial.odometerPhotoUrl}
+                  alt="KM Kadranı Kanıtı"
+                  className="max-h-60 w-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-cloud px-4 py-3 text-xs text-slate-muted">
+                <span className="font-semibold">
+                  Kadran fotoğrafı KVKK güvenliği gereği yalnızca araç sahibi
+                  giriş yaptığında görüntülenir.
+                </span>
+                {!initial.isLoggedIn && (
+                  <Link
+                    href={`/giris?claimToken=${encodeURIComponent(token)}`}
+                    className="font-extrabold text-electric underline"
+                  >
+                    Giriş Yap →
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* One-Click Consent Controls */}
