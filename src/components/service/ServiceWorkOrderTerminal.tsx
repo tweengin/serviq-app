@@ -636,7 +636,7 @@ export function ServiceWorkOrderTerminal({
           : whatsappShare.whatsappUrl;
 
         return (
-          <section className="space-y-3 rounded-3xl border-2 border-digital-green bg-white p-5 shadow-sm sm:p-6">
+          <section className="min-w-0 space-y-3 overflow-x-clip rounded-3xl border-2 border-digital-green bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <MessageCircle className="h-5 w-5 text-digital-green" />
@@ -679,7 +679,7 @@ export function ServiceWorkOrderTerminal({
               />
             </div>
 
-            <pre className="whitespace-pre-wrap rounded-2xl border border-slate-200 bg-cloud p-4 font-sans text-xs font-semibold leading-relaxed text-navy">
+            <pre className="overflow-hidden whitespace-pre-wrap break-words rounded-2xl border border-slate-200 bg-cloud p-4 font-sans text-xs font-semibold leading-relaxed text-navy [overflow-wrap:anywhere]">
               {whatsappShare.messageText}
             </pre>
 

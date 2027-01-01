@@ -10,7 +10,10 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { compressAndUploadEvidence } from "@/lib/image-compress";
+import {
+  compressAndUploadEvidenceDetailed,
+  type ClientOdometerVerification,
+} from "@/lib/image-compress";
 
 export interface OwnerCategoryOption {
   id: string;
@@ -57,6 +60,8 @@ export function OwnerDeclarationForm({
   const [partsSummary, setPartsSummary] = useState("");
   const [kmAtService, setKmAtService] = useState(String(currentKm));
   const [odometerPhotoUrl, setOdometerPhotoUrl] = useState("");
+  const [odometerVerification, setOdometerVerification] =
+    useState<ClientOdometerVerification | null>(null);
   const [invoicePhotoUrl, setInvoicePhotoUrl] = useState("");
 
   const [uploadingKind, setUploadingKind] = useState<
@@ -66,6 +71,13 @@ export function OwnerDeclarationForm({
   const [kmWarningPrompt, setKmWarningPrompt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const parsedKm = Number(kmAtService);
+  const isLowerThanCurrent =
+    kmAtService.trim() !== "" &&
+    Number.isFinite(parsedKm) &&
+    currentKm > 0 &&
+    parsedKm < currentKm;
+
   async function handleUpload(
     e: React.ChangeEvent<HTMLInputElement>,
     kind: "odometer" | "invoice"
@@ -74,11 +86,25 @@ export function OwnerDeclarationForm({
     if (!file) return;
     setError(null);
     setUploadingKind(kind);
+    if (kind === "odometer") setOdometerVerification(null);
     try {
-      const url = await compressAndUploadEvidence(file, kind);
-      if (kind === "odometer") setOdometerPhotoUrl(url);
-      else setInvoicePhotoUrl(url);
+      const result = await compressAndUploadEvidenceDetailed(file, kind, {
+        expectedKm:
+          kind === "odometer" && Number.isFinite(parsedKm) && parsedKm > 0
+            ? parsedKm
+            : undefined,
+      });
+      if (kind === "odometer") {
+        setOdometerPhotoUrl(result.url);
+        setOdometerVerification(result.verification);
+      } else {
+        setInvoicePhotoUrl(result.url);
+      }
     } catch (err) {
+      if (kind === "odometer") {
+        setOdometerPhotoUrl("");
+        setOdometerVerification(null);
+      }
       setError(err instanceof Error ? err.message : "Fotoğraf yüklenemedi.");
     } finally {
       setUploadingKind(null);
@@ -261,8 +287,19 @@ export function OwnerDeclarationForm({
               setKmAtService(e.target.value);
               setKmWarningPrompt(null);
             }}
-            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-bold text-navy"
+            className={`mt-1 min-h-12 w-full rounded-xl border bg-white px-3.5 text-sm font-bold text-navy ${
+              isLowerThanCurrent ? "border-amber-warn" : "border-slate-300"
+            }`}
           />
+          {isLowerThanCurrent && (
+            <p className="mt-1.5 flex items-start gap-1.5 text-[11px] font-bold text-amber-warn">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Girilen KM ({parsedKm.toLocaleString("tr-TR")} km), kayıtlı
+                güncel KM&apos;den ({currentKm.toLocaleString("tr-TR")} km) düşük.
+              </span>
+            </p>
+          )}
         </div>
 
         <div className="sm:col-span-2">
@@ -297,7 +334,7 @@ export function OwnerDeclarationForm({
           <span className="flex items-center gap-2 text-xs font-bold text-navy">
             <Camera className="h-4 w-4 text-electric" />
             {uploadingKind === "odometer"
-              ? "Yükleniyor..."
+              ? "Kadran doğrulanıyor..."
               : odometerPhotoUrl
               ? "Kadran Yüklendi ✓"
               : "1. KM Kadranı (Zorunlu)"}
@@ -331,6 +368,48 @@ export function OwnerDeclarationForm({
           />
         </label>
       </div>
+
+      {odometerVerification?.status === "VERIFIED" && (
+        <div className="flex items-center gap-1.5 rounded-xl bg-digital-green/15 px-3 py-2 text-[11px] font-extrabold text-navy">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-digital-green" />
+          <span>
+            Kadran doğrulandı ✓
+            {odometerVerification.detectedKm !== null
+              ? ` (${odometerVerification.detectedKm.toLocaleString("tr-TR")} km)`
+              : ""}
+          </span>
+        </div>
+      )}
+
+      {odometerVerification?.status === "KM_MISMATCH" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-warn/50 bg-amber-warn/10 px-3 py-2 text-[11px] font-bold text-navy">
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-warn" />
+            {odometerVerification.reasonTr}
+          </span>
+          {odometerVerification.detectedKm !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                setKmAtService(String(odometerVerification.detectedKm));
+                setOdometerVerification({
+                  ...odometerVerification,
+                  status: "VERIFIED",
+                });
+              }}
+              className="rounded-lg bg-amber-warn px-2.5 py-1 text-[11px] font-extrabold text-white"
+            >
+              Okunan KM&apos;yi Uygula
+            </button>
+          )}
+        </div>
+      )}
+
+      {odometerVerification?.status === "UNAVAILABLE" && (
+        <p className="rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-medium text-slate-muted">
+          Fotoğraf kaydedildi (otomatik kadran analizi şu an yanıt vermedi).
+        </p>
+      )}
 
       <button
         type="button"

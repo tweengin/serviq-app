@@ -12,7 +12,10 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { compressAndUploadEvidence } from "@/lib/image-compress";
+import {
+  compressAndUploadEvidenceDetailed,
+  type ClientOdometerVerification,
+} from "@/lib/image-compress";
 import {
   formatTrMobileInput,
   isValidTrMobilePhone,
@@ -91,6 +94,9 @@ export function QuickMaintenanceForm({
   const [customerPhone, setCustomerPhone] = useState("");
 
   const [odometerPhotoUrl, setOdometerPhotoUrl] = useState("");
+  const [odometerVerification, setOdometerVerification] =
+    useState<ClientOdometerVerification | null>(null);
+  const [earlyKmWarningAck, setEarlyKmWarningAck] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [kmWarningPrompt, setKmWarningPrompt] = useState<{
@@ -205,15 +211,37 @@ export function QuickMaintenanceForm({
     setGeneralCategoryIds((prev) => prev.filter((id) => id !== catId));
   }
 
+  const parsedKmAtService = Number(kmAtService);
+  const isLowerThanCurrent =
+    kmAtService.trim() !== "" &&
+    Number.isFinite(parsedKmAtService) &&
+    currentVehicleKm > 0 &&
+    parsedKmAtService < currentVehicleKm;
+
+  const isNextKmInvalid =
+    nextServiceKm.trim() !== "" &&
+    Number.isFinite(Number(nextServiceKm)) &&
+    Number(nextServiceKm) <= (Number.isFinite(parsedKmAtService) ? parsedKmAtService : 0);
+
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
     setUploading(true);
+    setOdometerVerification(null);
     try {
-      const url = await compressAndUploadEvidence(file, "odometer");
-      setOdometerPhotoUrl(url);
+      const expectedKmNum = Number(kmAtService);
+      const result = await compressAndUploadEvidenceDetailed(file, "odometer", {
+        expectedKm:
+          Number.isFinite(expectedKmNum) && expectedKmNum > 0
+            ? expectedKmNum
+            : undefined,
+      });
+      setOdometerPhotoUrl(result.url);
+      setOdometerVerification(result.verification);
     } catch (err) {
+      setOdometerPhotoUrl("");
+      setOdometerVerification(null);
       setError(
         err instanceof Error ? err.message : "Kadran fotoğrafı yüklenemedi."
       );
@@ -229,7 +257,10 @@ export function QuickMaintenanceForm({
     (!hasFaultSelected || faultResolution.trim().length >= 5);
 
   const isStep1Valid =
-    Boolean(odometerPhotoUrl) && !uploading && kmAtService.trim() !== "";
+    Boolean(odometerPhotoUrl) &&
+    !uploading &&
+    kmAtService.trim() !== "" &&
+    (!isLowerThanCurrent || earlyKmWarningAck);
 
   function goToStep(next: number) {
     setError(null);
@@ -262,6 +293,12 @@ export function QuickMaintenanceForm({
     if (!odometerPhotoUrl) {
       setStep(1);
       setError("Servis bakım kaydında km kadranı fotoğrafı zorunludur.");
+      return;
+    }
+    if (isNextKmInvalid) {
+      setError(
+        "Sonraki bakım kilometresi, mevcut işlem kilometresinden büyük olmalıdır."
+      );
       return;
     }
     if (customerPhone.trim() && !isValidTrMobilePhone(customerPhone)) {
@@ -623,57 +660,146 @@ export function QuickMaintenanceForm({
                 required
                 value={kmAtService}
                 onChange={(e) => {
-                  setKmAtService(e.target.value);
+                  const nextVal = e.target.value;
+                  setKmAtService(nextVal);
                   setKmWarningPrompt(null);
+                  setEarlyKmWarningAck(false);
+                  const nextNum = Number(nextVal);
+                  if (
+                    nextKmOverride !== null &&
+                    Number.isFinite(nextNum) &&
+                    Number(nextKmOverride) <= nextNum
+                  ) {
+                    setNextKmOverride(null);
+                  }
                 }}
-                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-bold text-navy focus:border-electric focus:outline-none"
+                className={`mt-1 min-h-12 w-full rounded-xl border bg-white px-3.5 text-sm font-bold text-navy focus:outline-none ${
+                  isLowerThanCurrent
+                    ? "border-amber-warn focus:border-amber-warn"
+                    : "border-slate-300 focus:border-electric"
+                }`}
               />
+              {isLowerThanCurrent && (
+                <div className="mt-2 space-y-2 rounded-2xl border-2 border-amber-warn bg-amber-warn/10 p-3.5">
+                  <div className="flex items-start gap-2 text-xs font-bold text-navy">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-warn" />
+                    <span>
+                      Girilen kilometre ({parsedKmAtService.toLocaleString("tr-TR")} km),
+                      aracın önceki kayıtlı kilometresinden (
+                      {currentVehicleKm.toLocaleString("tr-TR")} km) düşük!
+                      Hatalı yazdıysanız şimdi düzeltin.
+                    </span>
+                  </div>
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-navy">
+                    <input
+                      type="checkbox"
+                      checked={earlyKmWarningAck}
+                      onChange={(e) => setEarlyKmWarningAck(e.target.checked)}
+                      className="h-4 w-4 rounded border-amber-warn accent-amber-warn"
+                    />
+                    <span>
+                      Kadran gerçekten bu değerde — KM Uyarısı bayrağı ile devam
+                      etmek istiyorum.
+                    </span>
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Mandatory Odometer Photo */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-              <div className="flex items-center gap-3">
-                {odometerPhotoUrl ? (
-                  <img
-                    src={odometerPhotoUrl}
-                    alt="Kadran Önizleme"
-                    className="h-12 w-12 rounded-xl border border-slate-200 object-cover"
-                  />
-                ) : (
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-electric/10 text-electric">
-                    <Camera className="h-5 w-5" />
+            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {odometerPhotoUrl ? (
+                    <img
+                      src={odometerPhotoUrl}
+                      alt="Kadran Önizleme"
+                      className="h-12 w-12 rounded-xl border border-slate-200 object-cover"
+                    />
+                  ) : (
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-electric/10 text-electric">
+                      <Camera className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs font-extrabold text-navy">
+                      KM Kadranı Fotoğrafı (Zorunlu)
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-muted">
+                      {uploading
+                        ? "Kadran doğrulanıyor ve sıkıştırılıyor..."
+                        : odometerPhotoUrl
+                          ? "Sıkıştırılıp güvenle kaydedildi ✓"
+                          : "Gerçek araç gösterge panelini net çekin."}
+                    </p>
                   </div>
-                )}
-                <div>
-                  <p className="text-xs font-extrabold text-navy">
-                    KM Kadranı Fotoğrafı (Zorunlu)
-                  </p>
-                  <p className="text-[11px] font-medium text-slate-muted">
-                    {odometerPhotoUrl
-                      ? "WebP/JPEG olarak sıkıştırılıp güvenle kaydedildi ✓"
-                      : "Tarayıcıda otomatik sıkıştırma yapılır."}
-                  </p>
                 </div>
+
+                <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric">
+                  <Camera className="h-4 w-4 text-electric" />
+                  <span>
+                    {uploading
+                      ? "Doğrulanıyor..."
+                      : odometerPhotoUrl
+                        ? "Değiştir"
+                        : "Fotoğraf Çek / Seç"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    disabled={uploading}
+                    onChange={handlePhotoChange}
+                    className="sr-only"
+                  />
+                </label>
               </div>
 
-              <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-cloud px-4 text-xs font-bold text-navy transition hover:border-electric">
-                <Camera className="h-4 w-4 text-electric" />
-                <span>
-                  {uploading
-                    ? "Yükleniyor..."
-                    : odometerPhotoUrl
-                      ? "Değiştir"
-                      : "Fotoğraf Çek / Seç"}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  disabled={uploading}
-                  onChange={handlePhotoChange}
-                  className="sr-only"
-                />
-              </label>
+              {odometerVerification?.status === "VERIFIED" && (
+                <div className="flex items-center gap-1.5 rounded-xl bg-digital-green/15 px-3 py-2 text-[11px] font-extrabold text-navy">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-digital-green" />
+                  <span>
+                    Kadran doğrulandı ✓
+                    {odometerVerification.detectedKm !== null
+                      ? ` (${odometerVerification.detectedKm.toLocaleString("tr-TR")} km)`
+                      : ""}
+                  </span>
+                </div>
+              )}
+
+              {odometerVerification?.status === "KM_MISMATCH" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-warn/50 bg-amber-warn/10 px-3 py-2 text-[11px] font-bold text-navy">
+                  <span className="flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-warn" />
+                    {odometerVerification.reasonTr}
+                  </span>
+                  {odometerVerification.detectedKm !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const detectedStr = String(odometerVerification.detectedKm);
+                        setKmAtService(detectedStr);
+                        setEarlyKmWarningAck(false);
+                        setNextKmOverride(null);
+                        setOdometerVerification({
+                          ...odometerVerification,
+                          status: "VERIFIED",
+                          reasonTr: `Kadran doğrulandı (${odometerVerification.detectedKm!.toLocaleString("tr-TR")} km).`,
+                        });
+                      }}
+                      className="rounded-lg bg-amber-warn px-2.5 py-1 text-[11px] font-extrabold text-white"
+                    >
+                      Okunan KM&apos;yi Uygula
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {odometerVerification?.status === "UNAVAILABLE" && (
+                <p className="rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-medium text-slate-muted">
+                  Fotoğraf kaydedildi (otomatik kadran analizi şu an yanıt vermedi).
+                </p>
+              )}
             </div>
 
             <div className="flex gap-2.5">
@@ -761,8 +887,18 @@ export function QuickMaintenanceForm({
                   min={0}
                   value={nextServiceKm}
                   onChange={(e) => setNextKmOverride(e.target.value)}
-                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                  className={`mt-1 min-h-12 w-full rounded-xl border bg-white px-3.5 text-sm font-semibold text-navy focus:outline-none ${
+                    isNextKmInvalid
+                      ? "border-red-400 focus:border-red-500"
+                      : "border-slate-300 focus:border-electric"
+                  }`}
                 />
+                {isNextKmInvalid && (
+                  <p className="mt-1 text-[11px] font-bold text-red-600">
+                    Sonraki bakım KM, işlem KM&apos;sinden (
+                    {parsedKmAtService.toLocaleString("tr-TR")} km) büyük olmalıdır.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -834,8 +970,10 @@ export function QuickMaintenanceForm({
               </button>
               <button
                 type="button"
-                disabled={submitting || !isStep0Valid || !isStep1Valid}
-                onClick={() => submitRecord(false)}
+                disabled={
+                  submitting || !isStep0Valid || !isStep1Valid || isNextKmInvalid
+                }
+                onClick={() => submitRecord(earlyKmWarningAck)}
                 className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-digital-green px-5 text-sm font-extrabold text-white transition hover:brightness-95 disabled:opacity-50"
               >
                 <CheckCircle2 className="h-5 w-5" />

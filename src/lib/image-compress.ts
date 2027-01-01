@@ -117,23 +117,54 @@ export async function compressImageToWebp(
   }
 }
 
-export async function compressAndUploadEvidence(
+export interface ClientOdometerVerification {
+  status: "VERIFIED" | "KM_MISMATCH" | "REJECTED" | "UNAVAILABLE";
+  rejected: boolean;
+  detectedKm: number | null;
+  confidence: "high" | "medium" | "low";
+  provider: "github" | "openrouter" | "gemini" | "groq" | null;
+  reasonTr: string;
+}
+
+export interface UploadEvidenceDetailedResult {
+  url: string;
+  verification: ClientOdometerVerification | null;
+}
+
+export async function compressAndUploadEvidenceDetailed(
   file: File,
-  kind: "odometer" | "invoice"
-): Promise<string> {
+  kind: "odometer" | "invoice",
+  options?: { expectedKm?: number }
+): Promise<UploadEvidenceDetailedResult> {
   const compressed = await compressImageToWebp(file);
   const formData = new FormData();
   formData.append("file", compressed);
   formData.append("kind", kind);
+  if (
+    kind === "odometer" &&
+    options?.expectedKm !== undefined &&
+    Number.isFinite(options.expectedKm) &&
+    options.expectedKm > 0
+  ) {
+    formData.append("expectedKm", String(Math.round(options.expectedKm)));
+  }
 
   const res = await fetch("/api/uploads", {
     method: "POST",
     body: formData,
   });
 
-  let data: { error?: string; url?: string } = {};
+  let data: {
+    error?: string;
+    url?: string;
+    verification?: ClientOdometerVerification;
+  } = {};
   try {
-    data = (await res.json()) as { error?: string; url?: string };
+    data = (await res.json()) as {
+      error?: string;
+      url?: string;
+      verification?: ClientOdometerVerification;
+    };
   } catch {
     throw new Error("Fotoğraf yüklenirken sunucu yanıtı okunamadı.");
   }
@@ -142,5 +173,16 @@ export async function compressAndUploadEvidence(
     throw new Error(data.error ?? "Fotoğraf yüklenemedi.");
   }
 
-  return data.url;
+  return {
+    url: data.url,
+    verification: data.verification ?? null,
+  };
+}
+
+export async function compressAndUploadEvidence(
+  file: File,
+  kind: "odometer" | "invoice"
+): Promise<string> {
+  const result = await compressAndUploadEvidenceDetailed(file, kind);
+  return result.url;
 }

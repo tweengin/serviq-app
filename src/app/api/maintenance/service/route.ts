@@ -83,6 +83,21 @@ export async function POST(request: Request) {
 
     const data = parsed.data;
 
+    if (
+      data.nextServiceKm !== null &&
+      data.nextServiceKm !== undefined &&
+      data.nextServiceKm <= data.kmAtService
+    ) {
+      return NextResponse.json(
+        {
+          code: "INVALID_NEXT_SERVICE_KM",
+          error:
+            "Sonraki bakım kilometresi, mevcut işlem kilometresinden büyük olmalıdır.",
+        },
+        { status: 400 }
+      );
+    }
+
     const rawCustomerPhone = data.customerPhone?.trim() || "";
     if (rawCustomerPhone && !isValidTrMobilePhone(rawCustomerPhone)) {
       return NextResponse.json(

@@ -6,6 +6,7 @@ import {
   detectImageMagicBytes,
   MAX_EVIDENCE_FILE_BYTES,
 } from "@/lib/image-magic";
+import { verifyOdometerPhoto } from "@/lib/odometer-vision";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
@@ -82,6 +83,40 @@ export async function POST(request: Request) {
       );
     }
 
+    let verification = null;
+    if (kind === "odometer") {
+      const rawExpectedKm = formData.get("expectedKm");
+      const parsedExpected =
+        typeof rawExpectedKm === "string" && rawExpectedKm.trim() !== ""
+          ? Number(rawExpectedKm)
+          : undefined;
+      const expectedKm =
+        parsedExpected !== undefined &&
+        Number.isFinite(parsedExpected) &&
+        parsedExpected > 0
+          ? Math.round(parsedExpected)
+          : undefined;
+
+      verification = await verifyOdometerPhoto(
+        buffer,
+        detected.canonicalMime,
+        expectedKm
+      );
+
+      if (verification.rejected) {
+        return NextResponse.json(
+          {
+            code: "INVALID_ODOMETER_PHOTO",
+            error:
+              verification.reasonTr ||
+              "Bu görsel gerçek bir araç KM kadranı gibi görünmüyor (alakasız görsel veya kağıt/ekran görüntüsü). Lütfen doğrudan aracın gösterge panelini çekin.",
+            verification,
+          },
+          { status: 422 }
+        );
+      }
+    }
+
     const filename = `${randomUUID()}.${detected.ext}`;
 
     await prisma.evidenceFile.create({
@@ -100,6 +135,7 @@ export async function POST(request: Request) {
       url: `/api/uploads/${kind}/${filename}`,
       sizeBytes: buffer.length,
       mimeType: detected.canonicalMime,
+      ...(verification ? { verification } : {}),
     });
   } catch (error) {
     console.error("upload error:", error);
