@@ -97,21 +97,80 @@ export async function POST(request: Request) {
     const vinHash = cleanVin.length === 17 ? computeHmacHash(cleanVin) : null;
     const plateHash = cleanPlate.length >= 5 ? computeHmacHash(cleanPlate) : null;
 
-    // Look up by vinHash first, then fallback to plateHash
-    let vehicle = vinHash
-      ? await prisma.vehicle.findUnique({
-          where: { vinHash },
-          select: { id: true, plateHash: true, ownerId: true },
-        })
-      : null;
+    let vehicle: { id: string; plateHash: string; ownerId: string | null } | null = null;
+    let matchedByVin = false;
+    let matchedByPlateOnly = false;
 
-    const matchedByVin = Boolean(vehicle);
-
-    if (!vehicle && plateHash) {
-      vehicle = await prisma.vehicle.findFirst({
-        where: { plateHash },
+    if (vinHash) {
+      // VIN is the immutable identity: when VIN is provided, NEVER fall back to opening another vehicle by plate!
+      vehicle = await prisma.vehicle.findUnique({
+        where: { vinHash },
         select: { id: true, plateHash: true, ownerId: true },
       });
+      matchedByVin = Boolean(vehicle);
+
+      if (!vehicle) {
+        if (plateHash) {
+          const conflictByPlate = await prisma.vehicle.findFirst({
+            where: { plateHash },
+            select: { id: true, brand: true, model: true, year: true },
+          });
+          if (conflictByPlate) {
+            const label = `${conflictByPlate.year} ${conflictByPlate.brand} ${conflictByPlate.model}`;
+            return NextResponse.json(
+              {
+                code: "PLATE_BELONGS_TO_DIFFERENT_VIN",
+                canOnboardWithPlateTransfer: true,
+                conflictVehicleLabel: label,
+                error: `Bu plaka sistemde farklı bir şase numarasına (${label}) kayıtlı. Şase numarasını hatalı girmiş olabilirsiniz — ya da bu plaka yeni bir araca devredildiyse yeni araç olarak kaydedebilirsiniz.`,
+              },
+              { status: 409 }
+            );
+          }
+        }
+
+        return NextResponse.json(
+          {
+            code: "VEHICLE_NOT_FOUND",
+            canOnboard: true,
+            error:
+              "Bu araç sistemde kayıtlı değil — Sisteme ilk kez ekleyip bakım başlatın.",
+          },
+          { status: 404 }
+        );
+      }
+    } else if (plateHash) {
+      const matches = await prisma.vehicle.findMany({
+        where: { plateHash },
+        select: { id: true, plateHash: true, ownerId: true },
+        take: 2,
+      });
+
+      if (matches.length === 0) {
+        return NextResponse.json(
+          {
+            code: "VEHICLE_NOT_FOUND",
+            canOnboard: true,
+            error:
+              "Bu araç sistemde kayıtlı değil — Sisteme ilk kez ekleyip bakım başlatın.",
+          },
+          { status: 404 }
+        );
+      }
+
+      if (matches.length > 1) {
+        return NextResponse.json(
+          {
+            code: "PLATE_AMBIGUOUS_VIN_REQUIRED",
+            error:
+              "Bu plaka birden fazla kayıtla eşleşiyor. Doğru aracı açmak için lütfen ruhsattan 17 haneli Şase No (VIN) giriniz.",
+          },
+          { status: 409 }
+        );
+      }
+
+      vehicle = matches[0];
+      matchedByPlateOnly = true;
     }
 
     if (!vehicle) {
@@ -126,34 +185,36 @@ export async function POST(request: Request) {
       );
     }
 
-    // Plate Change Detection: only when vehicle has a registered owner
+    // Plate Change Detection for BOTH owned and unclaimed vehicles (never leaks old plate!)
     let plateChangeDetected = false;
-    if (
-      vehicle.ownerId !== null &&
-      matchedByVin &&
-      plateHash &&
-      plateHash !== vehicle.plateHash
-    ) {
-      plateChangeDetected = true;
-      const existingProposal = await prisma.plateChangeProposal.findFirst({
-        where: {
-          vehicleId: vehicle.id,
-          newPlateHash: plateHash,
-          status: PlateChangeStatus.PENDING,
-        },
-        select: { id: true },
-      });
+    let plateChangeMode: "OWNER_PROPOSAL_SENT" | "UNCLAIMED_MISMATCH" | null = null;
 
-      if (!existingProposal) {
-        await prisma.plateChangeProposal.create({
-          data: {
+    if (matchedByVin && plateHash && plateHash !== vehicle.plateHash) {
+      plateChangeDetected = true;
+      if (vehicle.ownerId !== null) {
+        plateChangeMode = "OWNER_PROPOSAL_SENT";
+        const existingProposal = await prisma.plateChangeProposal.findFirst({
+          where: {
             vehicleId: vehicle.id,
-            proposedByServiceId: serviceCenter.id,
-            newPlateEncrypted: encryptSensitive(cleanPlate),
             newPlateHash: plateHash,
             status: PlateChangeStatus.PENDING,
           },
+          select: { id: true },
         });
+
+        if (!existingProposal) {
+          await prisma.plateChangeProposal.create({
+            data: {
+              vehicleId: vehicle.id,
+              proposedByServiceId: serviceCenter.id,
+              newPlateEncrypted: encryptSensitive(cleanPlate),
+              newPlateHash: plateHash,
+              status: PlateChangeStatus.PENDING,
+            },
+          });
+        }
+      } else {
+        plateChangeMode = "UNCLAIMED_MISMATCH";
       }
     }
 
@@ -193,6 +254,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       plateChangeDetected,
+      plateChangeMode,
+      matchedByPlateOnly,
       session: sessionView,
     });
   } catch (error) {

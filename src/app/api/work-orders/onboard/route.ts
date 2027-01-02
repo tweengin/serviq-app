@@ -3,7 +3,7 @@ import { UserRole, VehicleBodyType, WorkOrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
-import { prepareVehicleIdentifiers } from "@/lib/crypto";
+import { computeHmacHash, encryptSensitive, prepareVehicleIdentifiers } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { inferBodyType } from "@/lib/vehicle-catalog";
 import { TR_PLATE_REGEX, VIN_ISO_REGEX } from "@/lib/vehicle-validation";
@@ -38,6 +38,7 @@ const onboardVehicleSchema = z.object({
   fuelType: z.enum(["BENZIN", "DIZEL", "LPG", "HIBRIT", "ELEKTRIK"]),
   bodyType: z.enum(["SEDAN", "HATCHBACK", "SUV", "COMMERCIAL"]),
   currentKm: z.coerce.number().int().min(0).max(2000000).optional().default(0),
+  confirmPlateReassignment: z.boolean().optional().default(false),
 });
 
 export async function POST(request: Request) {
@@ -126,7 +127,43 @@ export async function POST(request: Request) {
       });
     }
 
+    const existingByPlate = await prisma.vehicle.findMany({
+      where: { plateHash: identifiers.plateHash },
+      select: { id: true, brand: true, model: true, year: true },
+    });
+
+    if (existingByPlate.length > 0 && !data.confirmPlateReassignment) {
+      const first = existingByPlate[0];
+      const label = `${first.year} ${first.brand} ${first.model}`;
+      return NextResponse.json(
+        {
+          code: "PLATE_BELONGS_TO_DIFFERENT_VIN",
+          canConfirmPlateReassignment: true,
+          conflictVehicleLabel: label,
+          error: `Bu plaka sistemde farklı bir şase numarasına (${label}) kayıtlı. Plaka bu yeni araca devredildiyse onaylayarak devam edin.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const result = await prisma.$transaction(async (tx) => {
+      const archivedOldVehicleIds: string[] = [];
+
+      // Release the transferred plate from previous vehicle(s) while preserving their VIN & full technical history
+      if (existingByPlate.length > 0 && data.confirmPlateReassignment) {
+        for (const oldVeh of existingByPlate) {
+          const archivedPlate = `DEVREDILDI-${oldVeh.id.slice(-6).toUpperCase()}`;
+          await tx.vehicle.update({
+            where: { id: oldVeh.id },
+            data: {
+              plateEncrypted: encryptSensitive(archivedPlate),
+              plateHash: computeHmacHash(archivedPlate),
+            },
+          });
+          archivedOldVehicleIds.push(oldVeh.id);
+        }
+      }
+
       const vehicle = await tx.vehicle.create({
         data: {
           ownerId: null,
@@ -156,8 +193,22 @@ export async function POST(request: Request) {
         select: { id: true },
       });
 
-      return { vehicleId: vehicle.id, sessionId: workOrder.id };
+      return { vehicleId: vehicle.id, sessionId: workOrder.id, archivedOldVehicleIds };
     });
+
+    if (result.archivedOldVehicleIds.length > 0) {
+      await writeAuditLog({
+        actorUserId: user.id,
+        actorRole: user.role,
+        action: "SERVICE_REASSIGNED_PLATE_ON_ONBOARD",
+        targetType: "Vehicle",
+        targetId: result.vehicleId,
+        metadata: {
+          serviceCenterId: serviceCenter.id,
+          archivedOldVehicleIds: result.archivedOldVehicleIds,
+        },
+      });
+    }
 
     // Zero-Knowledge: log metadata ONLY with non-sensitive model/year/fuel
     await writeAuditLog({

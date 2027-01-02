@@ -103,6 +103,18 @@ export function ServiceWorkOrderTerminal({
   const [onboardBody, setOnboardBody] = useState<StudioBodyType>("SEDAN");
   const [onboardBusy, setOnboardBusy] = useState(false);
   const [onboardError, setOnboardError] = useState<string | null>(null);
+  const [confirmPlateReassignment, setConfirmPlateReassignment] = useState(false);
+  const [plateConflictPrompt, setPlateConflictPrompt] = useState<{
+    vin: string;
+    plate: string;
+    conflictVehicleLabel: string;
+    message: string;
+  } | null>(null);
+  const [unclaimedPlateMismatch, setUnclaimedPlateMismatch] = useState<{
+    sessionId: string;
+    newPlate: string;
+  } | null>(null);
+  const [updatingPlateBusy, setUpdatingPlateBusy] = useState(false);
 
   const isOnboardOtherBrand = onboardBrandSelect === OTHER_BRAND_VALUE;
   const onboardModels = isOnboardOtherBrand
@@ -129,6 +141,8 @@ export function ServiceWorkOrderTerminal({
     setBanner(null);
     setWhatsappShare(null);
     setOnboardError(null);
+    setPlateConflictPrompt(null);
+    setUnclaimedPlateMismatch(null);
 
     try {
       const res = await fetch("/api/work-orders/open", {
@@ -142,6 +156,7 @@ export function ServiceWorkOrderTerminal({
         const cleanVin = normalizeVinInput(payload.vin ?? "");
         const cleanPlate = sanitizePlateInput(payload.plate ?? "");
         setPendingOnboard({ vin: cleanVin, plate: cleanPlate });
+        setConfirmPlateReassignment(false);
         setOnboardVin(cleanVin);
         setOnboardPlate(cleanPlate);
         setOnboardBrandSelect("Volkswagen");
@@ -154,6 +169,18 @@ export function ServiceWorkOrderTerminal({
         return "not_found";
       }
 
+      if (res.status === 409 && data.code === "PLATE_BELONGS_TO_DIFFERENT_VIN") {
+        setPlateConflictPrompt({
+          vin: normalizeVinInput(payload.vin ?? ""),
+          plate: sanitizePlateInput(payload.plate ?? ""),
+          conflictVehicleLabel: String(data.conflictVehicleLabel ?? "kayıtlı araç"),
+          message:
+            data.error ??
+            "Bu plaka sistemde farklı bir şase numarasına kayıtlı.",
+        });
+        return "error";
+      }
+
       if (!res.ok) {
         setBanner({
           type: "error",
@@ -163,13 +190,26 @@ export function ServiceWorkOrderTerminal({
       }
 
       setPendingOnboard(null);
+      setConfirmPlateReassignment(false);
       const opened = data.session as ZeroKnowledgeSessionView;
       setSessions((prev) => [
         opened,
         ...prev.filter((s) => s.sessionId !== opened.sessionId),
       ]);
 
-      if (data.plateChangeDetected) {
+      if (data.plateChangeDetected && data.plateChangeMode === "UNCLAIMED_MISMATCH") {
+        const cleanPlate = sanitizePlateInput(payload.plate ?? "");
+        if (cleanPlate) {
+          setUnclaimedPlateMismatch({
+            sessionId: opened.sessionId,
+            newPlate: cleanPlate,
+          });
+        }
+        setBanner({
+          type: "warn",
+          text: "Bu şase numarası sistemde farklı bir plaka ile kayıtlı. Doğruysa aşağıdaki butonla yeni plakayı güncelleyebilirsiniz.",
+        });
+      } else if (data.plateChangeDetected) {
         setBanner({
           type: "warn",
           text: "Aynı şase farklı bir plaka ile okutuldu. Araç sahibine plaka değişikliği onay uyarısı gönderildi.",
@@ -225,10 +265,14 @@ export function ServiceWorkOrderTerminal({
           year: Number(onboardYear),
           fuelType: onboardFuel,
           bodyType: onboardBody,
+          confirmPlateReassignment,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 409 && data.canConfirmPlateReassignment) {
+          setConfirmPlateReassignment(true);
+        }
         setOnboardError(data.error ?? "Araç sisteme eklenemedi.");
         return;
       }
@@ -236,6 +280,7 @@ export function ServiceWorkOrderTerminal({
       const opened = data.session as ZeroKnowledgeSessionView;
       // Zero-Knowledge: wipe raw onboarding VIN/plate immediately once session opens
       setPendingOnboard(null);
+      setConfirmPlateReassignment(false);
       setOnboardVin("");
       setOnboardPlate("");
       setOnboardModelSelect("");
@@ -583,8 +628,9 @@ export function ServiceWorkOrderTerminal({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-cloud px-4 py-3 text-xs">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
               <Lock className="h-4 w-4 shrink-0 text-digital-green" />
-              Müşteri üye olup onay verene kadar bakım kaydı ortak havuzda diğer
-              servislere gizli kalır.
+              {confirmPlateReassignment
+                ? "Plaka devri onaylandı: eski araçtaki plaka arşive alınır, şase geçmişi korunur."
+                : "Müşteri üye olup onay verene kadar bakım kaydı ortak havuzda diğer servislere gizli kalır."}
             </span>
 
             <button
@@ -601,10 +647,107 @@ export function ServiceWorkOrderTerminal({
               <CheckCircle2 className="h-4 w-4" />
               {onboardBusy
                 ? "Ekleniyor..."
-                : "Sisteme Ekle ve Bakım Oturumunu Başlat"}
+                : confirmPlateReassignment
+                  ? "Plakayı Devret ve Yeni Aracı Kaydet"
+                  : "Sisteme Ekle ve Bakım Oturumunu Başlat"}
             </button>
           </div>
         </form>
+      )}
+
+      {plateConflictPrompt && (
+        <div className="space-y-3 rounded-3xl border-2 border-red-300 bg-red-50 p-5 text-xs text-navy">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+            <div>
+              <p className="text-sm font-extrabold text-red-800">
+                Şase / Plaka Uyuşmazlığı — Eski Araç Açılmadı
+              </p>
+              <p className="mt-1 font-medium text-red-900">
+                {plateConflictPrompt.message}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPendingOnboard({
+                  vin: plateConflictPrompt.vin,
+                  plate: plateConflictPrompt.plate,
+                });
+                setOnboardVin(plateConflictPrompt.vin);
+                setOnboardPlate(plateConflictPrompt.plate);
+                setConfirmPlateReassignment(true);
+                setOnboardBrandSelect("Volkswagen");
+                setOnboardCustomBrand("");
+                setOnboardModelSelect("");
+                setOnboardCustomModel("");
+                setPlateConflictPrompt(null);
+              }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-electric px-4 text-xs font-extrabold text-white transition hover:bg-electric-dark"
+            >
+              Plaka Yeni Araca Devredildi — Yeni Araç Olarak Kaydet
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlateConflictPrompt(null)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-navy"
+            >
+              Şase / Plakayı Kontrol Et
+            </button>
+          </div>
+        </div>
+      )}
+
+      {unclaimedPlateMismatch && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-warn bg-amber-warn/10 px-4 py-3 text-xs text-navy">
+          <span className="font-bold">
+            Yeni okutulan plaka (
+            <strong className="font-mono">{unclaimedPlateMismatch.newPlate}</strong>
+            ) sahipsiz araç kaydındaki plakadan farklı.
+          </span>
+          <button
+            type="button"
+            disabled={updatingPlateBusy}
+            onClick={async () => {
+              setUpdatingPlateBusy(true);
+              try {
+                const res = await fetch(
+                  `/api/work-orders/${unclaimedPlateMismatch.sessionId}/update-unclaimed-plate`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      plate: unclaimedPlateMismatch.newPlate,
+                    }),
+                  }
+                );
+                const data = await res.json();
+                if (!res.ok) {
+                  setBanner({
+                    type: "error",
+                    text: data.error ?? "Plaka güncellenemedi.",
+                  });
+                  return;
+                }
+                setUnclaimedPlateMismatch(null);
+                setBanner({
+                  type: "info",
+                  text: "Sahipsiz aracın plaka kaydı güncellendi.",
+                });
+                router.refresh();
+              } catch {
+                setBanner({ type: "error", text: "Sunucu bağlantı hatası." });
+              } finally {
+                setUpdatingPlateBusy(false);
+              }
+            }}
+            className="inline-flex min-h-10 items-center rounded-xl bg-amber-warn px-4 text-xs font-extrabold text-white disabled:opacity-60"
+          >
+            {updatingPlateBusy ? "Güncelleniyor..." : "Yeni Plakayı Güncelle"}
+          </button>
+        </div>
       )}
 
       {banner && (
