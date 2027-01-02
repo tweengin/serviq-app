@@ -207,6 +207,7 @@ async function main() {
       email: "admin@serviq.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.PLATFORM_ADMIN,
+      emailVerifiedAt: new Date(),
     },
     create: {
       phone: "+905000000001",
@@ -214,6 +215,7 @@ async function main() {
       email: "admin@serviq.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.PLATFORM_ADMIN,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -224,6 +226,7 @@ async function main() {
       email: "info@senturkotopilot.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.SERVICE_ADMIN,
+      emailVerifiedAt: new Date(),
     },
     create: {
       phone: "+905320000002",
@@ -231,6 +234,7 @@ async function main() {
       email: "info@senturkotopilot.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.SERVICE_ADMIN,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -277,6 +281,7 @@ async function main() {
       email: "info@anadolubasic.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.SERVICE_ADMIN,
+      emailVerifiedAt: new Date(),
     },
     create: {
       phone: "+905320000004",
@@ -284,6 +289,7 @@ async function main() {
       email: "info@anadolubasic.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.SERVICE_ADMIN,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -369,6 +375,7 @@ async function main() {
       email: "engin@serviq.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.OWNER,
+      emailVerifiedAt: new Date(),
     },
     create: {
       phone: "+905320000003",
@@ -376,6 +383,7 @@ async function main() {
       email: "engin@serviq.tr",
       passwordHash: pilotPasswordHash,
       role: UserRole.OWNER,
+      emailVerifiedAt: new Date(),
     },
   });
 

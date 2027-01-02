@@ -107,21 +107,23 @@ model User {
   fullName       String
   phone          String?          @unique
   email          String?          @unique
-  passwordHash   String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-  vehicles       Vehicle[]
-  serviceCenters ServiceCenter[]
-  consents       VehicleConsent[]
-  sessions       AuthSession[]
-  oauthAccounts  OAuthAccount[]
-  reviews        ServiceReview[]
-  auditLogs        AuditLog[]
+  passwordHash              String?
+  emailVerifiedAt           DateTime?
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+  vehicles                  Vehicle[]
+  serviceCenters            ServiceCenter[]
+  consents                  VehicleConsent[]
+  sessions                  AuthSession[]
+  oauthAccounts             OAuthAccount[]
+  reviews                   ServiceReview[]
+  auditLogs                 AuditLog[]
   sentMessages              ServiceMessage[]
   legalConsentLogs          LegalConsentLog[]
-  ownershipClaimsSubmitted  OwnershipClaimRequest[] @relation("ClaimantOwnershipClaims")
-  ownershipClaimsReceived   OwnershipClaimRequest[] @relation("CurrentOwnerClaims")
-  ownershipClaimsResolved   OwnershipClaimRequest[] @relation("ResolvedOwnershipClaims")
+  ownershipClaimsSubmitted  OwnershipClaimRequest[]   @relation("ClaimantOwnershipClaims")
+  ownershipClaimsReceived   OwnershipClaimRequest[]   @relation("CurrentOwnerClaims")
+  ownershipClaimsResolved   OwnershipClaimRequest[]   @relation("ResolvedOwnershipClaims")
+  emailVerificationTokens   EmailVerificationToken[]
 }
 
 model ServiceCenter {
@@ -154,6 +156,7 @@ model ServiceCenter {
   reviews              ServiceReview[]
   campaigns            ServiceCampaign[]
   messages             ServiceMessage[]
+  technicians          ServiceTechnician[]
 
   @@index([city, district])
 }
@@ -230,6 +233,9 @@ model MaintenanceRecord {
   vehicle            Vehicle              @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   serviceCenterId    String?
   serviceCenter      ServiceCenter?       @relation(fields: [serviceCenterId], references: [id], onDelete: SetNull)
+  technicianId       String?
+  technician         ServiceTechnician?   @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+  performedByName    String?
   externalPlaceId    String?
   workOrderSessionId String?
   workOrderSession   WorkOrderSession?    @relation(fields: [workOrderSessionId], references: [id], onDelete: SetNull)
@@ -562,4 +568,31 @@ model SiteAnnouncement {
   updatedAt DateTime             @updatedAt
 
   @@index([isActive, audience, updatedAt])
+}
+
+model ServiceTechnician {
+  id                 String              @id @default(cuid())
+  serviceCenterId    String
+  serviceCenter      ServiceCenter       @relation(fields: [serviceCenterId], references: [id], onDelete: Cascade)
+  fullName           String
+  specialty          String?
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  maintenanceRecords MaintenanceRecord[]
+
+  @@index([serviceCenterId, isActive])
+}
+
+model EmailVerificationToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([tokenHash])
 }

@@ -24,6 +24,10 @@ import {
 } from "@/components/service/ServicePendingAlertBar";
 import { ServiceProfileEditCard } from "@/components/service/ServiceProfileEditCard";
 import { ServiceWorkOrderTerminal } from "@/components/service/ServiceWorkOrderTerminal";
+import {
+  ServiceTechniciansManager,
+  type ServiceTechnicianOption,
+} from "@/components/service/ServiceTechniciansManager";
 import { MaintenanceReminderPanel } from "@/components/service/MaintenanceReminderPanel";
 import {
   ProGrowthStudioPanel,
@@ -65,6 +69,7 @@ interface ServicePortalWorkspaceProps {
   messages: ProMessageRow[];
   reviews: ProReviewRow[];
   insurances: InsuranceOptionRow[];
+  initialTechnicians: ServiceTechnicianOption[];
   showDevHint: boolean;
 }
 
@@ -87,10 +92,13 @@ export function ServicePortalWorkspace({
   messages,
   reviews,
   insurances,
+  initialTechnicians,
   showDevHint,
 }: ServicePortalWorkspaceProps) {
   const [activeSection, setActiveSection] =
     useState<ServiceSectionId>("work_order");
+  const [technicians, setTechnicians] =
+    useState<ServiceTechnicianOption[]>(initialTechnicians);
 
   const pendingTotal = pendingMessages.length + pendingReviews.length;
 
@@ -302,12 +310,23 @@ export function ServicePortalWorkspace({
 
       {/* Active Section View (Single Focused Screen) */}
       {serviceCenter && activeSection === "work_order" && (
-        <ServiceWorkOrderTerminal
-          initialSessions={initialSessions}
-          categories={categories}
-          serviceName={serviceCenter.name}
-          showDevHint={showDevHint}
-        />
+        <div className="space-y-5">
+          {isPro && (
+            <ServiceTechniciansManager
+              technicians={technicians}
+              onChange={setTechnicians}
+            />
+          )}
+          <ServiceWorkOrderTerminal
+            initialSessions={initialSessions}
+            categories={categories}
+            serviceName={serviceCenter.name}
+            isPro={isPro}
+            defaultTechnicianName={userFullName}
+            technicians={technicians}
+            showDevHint={showDevHint}
+          />
+        </div>
       )}
 
       {serviceCenter && activeSection === "reminders" && (

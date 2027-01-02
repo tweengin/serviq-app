@@ -25,6 +25,19 @@ export async function POST(
   if (user.role !== UserRole.OWNER && user.role !== UserRole.PLATFORM_ADMIN) {
     return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 403 });
   }
+  if (
+    user.role !== UserRole.PLATFORM_ADMIN &&
+    user.email &&
+    !user.emailVerifiedAt
+  ) {
+    return NextResponse.json(
+      {
+        code: "EMAIL_VERIFICATION_REQUIRED",
+        error: "Yorum yazmak için önce e-posta adresinizi doğrulamanız gerekiyor.",
+      },
+      { status: 403 }
+    );
+  }
 
   const { id: serviceCenterId } = await context.params;
   const serviceCenter = await prisma.serviceCenter.findUnique({

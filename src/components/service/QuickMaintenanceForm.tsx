@@ -56,6 +56,9 @@ interface QuickMaintenanceFormProps {
   sessionId: string;
   currentVehicleKm: number;
   categories: CategoryOption[];
+  isPro: boolean;
+  defaultTechnicianName: string;
+  technicians: Array<{ id: string; fullName: string; specialty: string | null }>;
   onCompleted: (result: {
     sessionId: string;
     kmWarning: boolean;
@@ -73,6 +76,9 @@ export function QuickMaintenanceForm({
   sessionId,
   currentVehicleKm,
   categories,
+  isPro,
+  defaultTechnicianName,
+  technicians,
   onCompleted,
 }: QuickMaintenanceFormProps) {
   const firstParent = categories[0] ?? null;
@@ -92,6 +98,7 @@ export function QuickMaintenanceForm({
   const [kmAtService, setKmAtService] = useState(String(currentVehicleKm));
   const [nextServiceDate, setNextServiceDate] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [technicianId, setTechnicianId] = useState("");
 
   const [odometerPhotoUrl, setOdometerPhotoUrl] = useState("");
   const [odometerVerification, setOdometerVerification] =
@@ -355,6 +362,7 @@ export function QuickMaintenanceForm({
           nextServiceKm: nextServiceKm ? Number(nextServiceKm) : null,
           nextServiceDate: nextServiceDate || null,
           customerPhone: customerPhone.trim() || null,
+          technicianId: isPro && technicianId ? technicianId : null,
           confirmKmWarning,
         }),
       });
@@ -956,6 +964,34 @@ export function QuickMaintenanceForm({
                   placeholder="Kısa ek not..."
                   className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-navy focus:border-electric focus:outline-none"
                 />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-navy">
+                  İşlemi Yapan Usta
+                </label>
+                {isPro && technicians.length > 0 ? (
+                  <select
+                    value={technicianId}
+                    onChange={(e) => setTechnicianId(e.target.value)}
+                    className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-navy focus:border-electric focus:outline-none"
+                  >
+                    <option value="">
+                      {defaultTechnicianName} (Hesap Sahibi)
+                    </option>
+                    {technicians.map((tech) => (
+                      <option key={tech.id} value={tech.id}>
+                        {tech.fullName}
+                        {tech.specialty ? ` (${tech.specialty})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="mt-1 flex min-h-12 items-center rounded-xl border border-slate-200 bg-cloud px-3.5 text-xs font-bold text-navy">
+                    {defaultTechnicianName}
+                    {!isPro ? " (Basic hesap sahibi)" : ""}
+                  </p>
+                )}
               </div>
             </div>
 

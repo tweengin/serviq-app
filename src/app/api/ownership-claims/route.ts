@@ -233,6 +233,20 @@ export async function POST(request: Request) {
       { status: 403 }
     );
   }
+  if (
+    user.role !== UserRole.PLATFORM_ADMIN &&
+    user.email &&
+    !user.emailVerifiedAt
+  ) {
+    return NextResponse.json(
+      {
+        code: "EMAIL_VERIFICATION_REQUIRED",
+        error:
+          "Sahiplik talebi oluşturmak için önce e-posta adresinizi doğrulamanız gerekiyor.",
+      },
+      { status: 403 }
+    );
+  }
 
   const rl = checkRateLimit(request, {
     bucket: "ownership-claims:post",

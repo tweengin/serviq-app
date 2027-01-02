@@ -29,6 +29,7 @@ export interface ZeroKnowledgeMaintenanceItem {
   nextServiceKm: number | null;
   isOwnServiceRecord: boolean;
   serviceLabel: string;
+  performedByName: string | null;
 }
 
 export interface ZeroKnowledgeSessionView {
@@ -142,6 +143,7 @@ export async function buildZeroKnowledgeSessionView(
               source: true,
               performedAt: true,
               nextServiceKm: true,
+              performedByName: true,
             },
           },
         },
@@ -223,6 +225,9 @@ export async function buildZeroKnowledgeSessionView(
           : r.source === "SERVICE_VERIFIED"
           ? "Üye Ağ Servisi"
           : "Araç Sahibi Beyanı",
+      // Zero-Knowledge: Technician name is visible ONLY to the originating service center
+      performedByName:
+        r.serviceCenterId === serviceCenter.id ? (r.performedByName ?? null) : null,
     })),
     lockedOtherRecordsCount,
     lockReason,

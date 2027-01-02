@@ -12,6 +12,7 @@ import {
   PRO_TRIAL_DAYS,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { createAndSendEmailVerification } from "@/lib/email-mailer";
 import {
   extractRequestMeta,
   recordLegalConsentsBatch,
@@ -255,6 +256,20 @@ export async function POST(request: Request) {
     }
 
     await createAuthSession(createdUser.id, request.headers.get("user-agent"));
+
+    // Non-blocking soft email activation (never blocks registration if mailer is unconfigured/slow)
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL?.trim() || new URL(request.url).origin;
+    void createAndSendEmailVerification(
+      {
+        id: createdUser.id,
+        email,
+        fullName: createdUser.fullName,
+      },
+      origin
+    ).catch((err) => {
+      console.warn("email verification send skipped:", err);
+    });
 
     return NextResponse.json(
       {

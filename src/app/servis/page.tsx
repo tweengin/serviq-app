@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { getActiveAnnouncementForAudience } from "@/lib/announcements";
 import { prisma } from "@/lib/prisma";
 import { AnnouncementBannerModal } from "@/components/layout/AnnouncementBannerModal";
+import { EmailVerificationBanner } from "@/components/auth/EmailVerificationBanner";
 import { getAnonymizedServiceReport } from "@/lib/service-analytics";
 import {
   isServiceProActive,
@@ -72,6 +73,7 @@ export default async function ServisPortalPage() {
     allInsurances,
     partnerLinks,
     activeAnnouncement,
+    technicians,
   ] = await Promise.all([
     prisma.maintenanceCategory.findMany({
       where: { isActive: true, parentId: null },
@@ -181,6 +183,13 @@ export default async function ServisPortalPage() {
         })
       : Promise.resolve([]),
     getActiveAnnouncementForAudience("SERVICE"),
+    serviceCenter && isPro
+      ? prisma.serviceTechnician.findMany({
+          where: { serviceCenterId: serviceCenter.id, isActive: true },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, fullName: true, specialty: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const partnerSet = new Set(partnerLinks.map((p) => p.insuranceCompanyId));
@@ -344,6 +353,9 @@ export default async function ServisPortalPage() {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {user.email && !user.emailVerifiedAt && (
+          <EmailVerificationBanner email={user.email} />
+        )}
         <ServicePortalWorkspace
           serviceCenter={
             serviceCenter
@@ -407,6 +419,7 @@ export default async function ServisPortalPage() {
             code: ins.code,
             enabled: partnerSet.has(ins.id),
           }))}
+          initialTechnicians={technicians}
           showDevHint={process.env.NODE_ENV !== "production"}
         />
       </main>

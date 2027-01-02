@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getActiveAnnouncementForAudience } from "@/lib/announcements";
 import { prisma } from "@/lib/prisma";
 import { AnnouncementBannerModal } from "@/components/layout/AnnouncementBannerModal";
+import { EmailVerificationBanner } from "@/components/auth/EmailVerificationBanner";
 import {
   AppShell,
   type OwnerNotificationItem,
@@ -87,6 +88,9 @@ export default async function AppSectionLayout({
       }}
       notifications={notifications}
     >
+      {user.email && !user.emailVerifiedAt && (
+        <EmailVerificationBanner email={user.email} />
+      )}
       {children}
       <AnnouncementBannerModal announcement={activeAnnouncement} />
     </AppShell>

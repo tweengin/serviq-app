@@ -54,6 +54,9 @@ interface ServiceWorkOrderTerminalProps {
   initialSessions: ZeroKnowledgeSessionView[];
   categories: CategoryOption[];
   serviceName: string;
+  isPro: boolean;
+  defaultTechnicianName: string;
+  technicians: Array<{ id: string; fullName: string; specialty: string | null }>;
   showDevHint: boolean;
 }
 
@@ -61,6 +64,9 @@ export function ServiceWorkOrderTerminal({
   initialSessions,
   categories,
   serviceName,
+  isPro,
+  defaultTechnicianName,
+  technicians,
   showDevHint,
 }: ServiceWorkOrderTerminalProps) {
   const router = useRouter();
@@ -794,6 +800,9 @@ export function ServiceWorkOrderTerminal({
                   sessionId={s.sessionId}
                   currentVehicleKm={s.vehicle.currentKm}
                   categories={categories}
+                  isPro={isPro}
+                  defaultTechnicianName={defaultTechnicianName}
+                  technicians={technicians}
                   onCompleted={handleMaintenanceCompleted}
                 />
 
@@ -971,6 +980,9 @@ export function ServiceWorkOrderTerminal({
                             {new Date(rec.performedAt).toLocaleDateString(
                               "tr-TR"
                             )}
+                            {rec.isOwnServiceRecord && rec.performedByName
+                              ? ` • Usta: ${rec.performedByName}`
+                              : ""}
                           </p>
                           {rec.partsSummary && (
                             <p className="mt-0.5 text-xs font-medium text-navy">

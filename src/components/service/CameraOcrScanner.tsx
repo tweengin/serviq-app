@@ -13,7 +13,6 @@ import {
   ScanLine,
   ShieldCheck,
   StopCircle,
-  SunMoon,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -24,15 +23,16 @@ import {
   normalizeVinInput,
   sanitizePlateInput,
 } from "@/lib/format-validation";
+import { compressImageToWebp } from "@/lib/image-compress";
 import {
   buildPreprocessedOcrCanvases,
   computeObjectCoverCropBox,
   decodeVinFromBarcodeCanvas,
   extractBestVinAndPlate,
-  type OcrSurfaceMode,
   passesIso3779CheckDigit,
   PLATE_SCAN_GUIDE_BOX,
   PLATE_TESSERACT_WHITELIST,
+  runFullPageRegistrationOcr,
   type ScanGuideBox,
   type ScannerMode,
   VIN_SCAN_GUIDE_BOX,
@@ -62,14 +62,6 @@ const CROP_PRESETS: Array<{ label: string; w: number; h: number }> = [
   { label: "Orta", w: 0.90, h: 0.18 },
   { label: "Geniş", w: 0.94, h: 0.26 },
 ];
-
-const SURFACE_MODE_LABELS: Record<OcrSurfaceMode, string> = {
-  auto: "Oto",
-  windshield: "Ön Cam",
-  paper: "Ruhsat",
-};
-
-const SURFACE_MODE_ORDER: OcrSurfaceMode[] = ["auto", "windshield", "paper"];
 
 type TesseractWorkerLike = {
   setParameters: (params: Record<string, unknown>) => Promise<unknown>;
@@ -102,8 +94,6 @@ export function CameraOcrScanner({
   } | null>(null);
 
   const [scanMode, setScanMode] = useState<ScannerMode>("vin");
-  const [surfaceMode, setSurfaceMode] = useState<OcrSurfaceMode>("auto");
-  const surfaceModeRef = useRef<OcrSurfaceMode>("auto");
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [liveScanning, setLiveScanning] = useState(false);
@@ -118,6 +108,7 @@ export function CameraOcrScanner({
   const [zoom2x, setZoom2x] = useState(false);
 
   const [photoCropUrl, setPhotoCropUrl] = useState<string | null>(null);
+  const [lastRuhsatUrl, setLastRuhsatUrl] = useState<string | null>(null);
   const [cropBox, setCropBox] = useState<ScanGuideBox>({
     x: 0.05,
     y: 0.41,
@@ -138,10 +129,6 @@ export function CameraOcrScanner({
 
   const [vinInput, setVinInput] = useState("");
   const [plateInput, setPlateInput] = useState("");
-
-  useEffect(() => {
-    surfaceModeRef.current = surfaceMode;
-  }, [surfaceMode]);
 
   useEffect(() => {
     ocrBusyRef.current = ocrBusy;
@@ -261,6 +248,14 @@ export function CameraOcrScanner({
   }, [photoCropUrl]);
 
   useEffect(() => {
+    return () => {
+      if (lastRuhsatUrl) {
+        URL.revokeObjectURL(lastRuhsatUrl);
+      }
+    };
+  }, [lastRuhsatUrl]);
+
+  useEffect(() => {
     if (!cameraActive || !streamRef.current || !videoRef.current) return;
     const video = videoRef.current;
     if (video.srcObject !== streamRef.current) {
@@ -338,10 +333,7 @@ export function CameraOcrScanner({
           const actualCrop = computeObjectCoverCropBox(video, guideBox);
           const {
             adaptiveCanvas,
-            invertedAdaptiveCanvas,
             contrastCanvas,
-            invertedContrastCanvas,
-            detectedDarkBackground,
             previewDataUrl,
           } = buildPreprocessedOcrCanvases(video, actualCrop, scanMode);
 
@@ -349,11 +341,9 @@ export function CameraOcrScanner({
             return;
           }
 
-          // 1. Fast barcode check in VIN mode (tries both normal and inverted strips)
+          // 1. Fast barcode check in VIN mode (light-paper / label barcode only — windshield mode removed)
           if (scanMode === "vin") {
-            const barcodeHit =
-              (await decodeVinFromBarcodeCanvas(contrastCanvas)) ??
-              (await decodeVinFromBarcodeCanvas(invertedContrastCanvas));
+            const barcodeHit = await decodeVinFromBarcodeCanvas(contrastCanvas);
             if (barcodeHit?.vin && !cancelled && !autoLockedRef.current) {
               commitAutoDetected({
                 kind: "vin",
@@ -366,23 +356,11 @@ export function CameraOcrScanner({
             }
           }
 
-          // 2. Warm Tesseract OCR on the ROI strip
+          // 2. Warm Tesseract OCR on the ROI strip (Ruhsat / Plaka — no invert)
           const worker = ocrWorkerRef.current;
           if (!worker || cancelled || autoLockedRef.current) return;
 
-          const modeSetting = surfaceModeRef.current;
-          const preferInverted =
-            modeSetting === "windshield" ||
-            (modeSetting === "auto" && detectedDarkBackground);
-
-          const primaryCanvas = preferInverted
-            ? invertedAdaptiveCanvas
-            : adaptiveCanvas;
-          const fallbackCanvas = preferInverted
-            ? invertedContrastCanvas
-            : contrastCanvas;
-
-          const pass1 = await worker.recognize(primaryCanvas);
+          const pass1 = await worker.recognize(adaptiveCanvas);
           if (cancelled || autoLockedRef.current || !cameraActiveRef.current) {
             return;
           }
@@ -393,7 +371,7 @@ export function CameraOcrScanner({
             (scanMode === "vin" && !extracted.vin) ||
             (scanMode === "plate" && !extracted.plate)
           ) {
-            const pass2 = await worker.recognize(fallbackCanvas);
+            const pass2 = await worker.recognize(contrastCanvas);
             if (cancelled || autoLockedRef.current || !cameraActiveRef.current) {
               return;
             }
@@ -403,7 +381,7 @@ export function CameraOcrScanner({
             );
           }
 
-          const surfaceLabel = preferInverted ? "Ön Cam Modu" : "Ruhsat Modu";
+          const surfaceLabel = "Ruhsat Modu";
 
           if (scanMode === "vin" && extracted.vin) {
             const vin = extracted.vin;
@@ -466,13 +444,6 @@ export function CameraOcrScanner({
       }
     };
   }, [cameraActive, scanMode, commitAutoDetected]);
-
-  function cycleSurfaceMode() {
-    setSurfaceMode((prev) => {
-      const idx = SURFACE_MODE_ORDER.indexOf(prev);
-      return SURFACE_MODE_ORDER[(idx + 1) % SURFACE_MODE_ORDER.length];
-    });
-  }
 
   async function toggleTorch() {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -573,8 +544,7 @@ export function CameraOcrScanner({
 
   async function runSmartScan(
     source: HTMLCanvasElement | HTMLImageElement,
-    cropRegion: ScanGuideBox | null,
-    captureSource: "photo" | "camera" = "photo"
+    cropRegion: ScanGuideBox | null
   ) {
     setOcrBusy(true);
     setError(null);
@@ -582,18 +552,15 @@ export function CameraOcrScanner({
     setOcrSourceNote(null);
     setOcrStatus(
       scanMode === "vin"
-        ? "Ruhsat tablo çizgileri temizlenip şase okunuyor (cihaz içi)..."
-        : "Plaka okunuyor (cihaz içi)..."
+        ? "Ruhsat şase satırı okunuyor..."
+        : "Plaka okunuyor..."
     );
 
     try {
-      // Preprocess strictly the chosen region (in VIN light-paper mode: strips table grid lines + adds white quiet-zone)
+      // Light-paper preprocessing only (windshield / inverted mode removed)
       const {
         adaptiveCanvas,
-        invertedAdaptiveCanvas,
         contrastCanvas,
-        invertedContrastCanvas,
-        detectedDarkBackground,
         tableLinesRemoved,
         previewDataUrl,
       } = buildPreprocessedOcrCanvases(source, cropRegion, scanMode);
@@ -602,11 +569,8 @@ export function CameraOcrScanner({
         setCropPreviewUrl(previewDataUrl);
       }
 
-      // Fast barcode attempt on both normal and inverted high-contrast strips in VIN mode
       if (scanMode === "vin") {
-        const barcodeHit =
-          (await decodeVinFromBarcodeCanvas(contrastCanvas)) ??
-          (await decodeVinFromBarcodeCanvas(invertedContrastCanvas));
+        const barcodeHit = await decodeVinFromBarcodeCanvas(contrastCanvas);
         if (barcodeHit?.vin) {
           clearPhotoCropper();
           setOcrSourceNote(`Kaynak: Barkod (${barcodeHit.format})`);
@@ -622,8 +586,8 @@ export function CameraOcrScanner({
       }
 
       const sourceNote = tableLinesRemoved
-        ? "Kaynak: Cihaz İçi OCR • Tablo Çizgisi Temizlendi"
-        : "Kaynak: Cihaz İçi OCR";
+        ? "Ruhsat • Tablo Çizgisi Temizlendi"
+        : "Ruhsat Okuma";
       setOcrSourceNote(sourceNote);
 
       const { createWorker, PSM } = await import("tesseract.js");
@@ -634,25 +598,8 @@ export function CameraOcrScanner({
             ? VIN_TESSERACT_WHITELIST
             : PLATE_TESSERACT_WHITELIST;
 
-        const isPhotoMode = captureSource === "photo";
-        // For uploaded/registration photos (light background, dark ink), keep invert OFF unless user explicitly selects "Ön Cam"
-        const preferInverted = isPhotoMode
-          ? surfaceMode === "windshield"
-          : surfaceMode === "windshield" ||
-            (surfaceMode === "auto" && detectedDarkBackground);
-
-        // For light-paper VIN strips, paper-calibrated clean B/W (table lines & stray corners removed)
-        // outperforms grayscale dramatically; grayscale contrast stretch serves as Pass 3 fallback.
-        const primaryCanvas = preferInverted
-          ? invertedContrastCanvas
-          : scanMode === "vin"
-            ? adaptiveCanvas
-            : contrastCanvas;
-        const secondaryCanvas = preferInverted
-          ? invertedAdaptiveCanvas
-          : scanMode === "vin"
-            ? contrastCanvas
-            : adaptiveCanvas;
+        const primaryCanvas = scanMode === "vin" ? adaptiveCanvas : contrastCanvas;
+        const secondaryCanvas = scanMode === "vin" ? contrastCanvas : adaptiveCanvas;
 
         await worker.setParameters({
           tessedit_char_whitelist: whitelist,
@@ -663,7 +610,6 @@ export function CameraOcrScanner({
         const pass1 = await worker.recognize(primaryCanvas);
         let bestResult = extractBestVinAndPlate(pass1.data.text, scanMode);
 
-        // Pass 2 (VIN): SINGLE_BLOCK on the same clean contrast strip catches fonts where SINGLE_LINE misreads 5/S or V/Y
         if (
           scanMode === "vin" &&
           (!bestResult.vin || !passesIso3779CheckDigit(bestResult.vin))
@@ -682,7 +628,6 @@ export function CameraOcrScanner({
           }
         }
 
-        // Pass 3: local adaptive B/W (shadow removal)
         const needsPass3 =
           scanMode === "vin"
             ? !bestResult.vin || !passesIso3779CheckDigit(bestResult.vin)
@@ -708,35 +653,9 @@ export function CameraOcrScanner({
           }
         }
 
-        // Never run invert on light-paper photo flow; only allow opposite polarity on live camera auto mode
-        if (
-          !isPhotoMode &&
-          surfaceMode === "auto" &&
-          ((scanMode === "vin" && !bestResult.vin) ||
-            (scanMode === "plate" && !bestResult.plate))
-        ) {
-          const oppositeCanvas = preferInverted
-            ? contrastCanvas
-            : invertedContrastCanvas;
-          const pass4 = await worker.recognize(oppositeCanvas);
-          const candidate4 = extractBestVinAndPlate(pass4.data.text, scanMode);
-          if (scanMode === "vin") {
-            if (
-              candidate4.vin &&
-              (!bestResult.vin || candidate4.vinScore > bestResult.vinScore)
-            ) {
-              bestResult = candidate4;
-            }
-          } else if (!bestResult.plate && candidate4.plate) {
-            bestResult = candidate4;
-          }
-        }
-
-        const tesseractVia = preferInverted
-          ? "Ön Cam"
-          : tableLinesRemoved
-            ? "Ruhsat • Çizgi Temizli"
-            : "Kontrast OCR";
+        const tesseractVia = tableLinesRemoved
+          ? "Ruhsat • Çizgi Temizli"
+          : "Ruhsat Okuma";
 
         if (bestResult.vin) {
           clearPhotoCropper();
@@ -759,7 +678,7 @@ export function CameraOcrScanner({
         } else {
           setOcrStatus(
             scanMode === "vin"
-              ? "Şase net okunamadı. Işığı düzeltip şase satırını biraz daha net seçin veya aşağıdan elle yazın."
+              ? "Şase net okunamadı. Işığı düzeltip tekrar çekin veya aşağıdan elle yazın."
               : "Plaka net okunamadı. Geniş çerçeveye ortalayıp tekrar deneyin."
           );
         }
@@ -768,7 +687,7 @@ export function CameraOcrScanner({
       }
     } catch {
       setError(
-        "OCR motoru başlatılamadı; şase veya plakayı aşağıdan elle girebilirsiniz."
+        "Okuma başlatılamadı; şase veya plakayı aşağıdan elle girebilirsiniz."
       );
     } finally {
       setOcrBusy(false);
@@ -794,7 +713,7 @@ export function CameraOcrScanner({
 
     ctx.drawImage(video, 0, 0, rawCanvas.width, rawCanvas.height);
     stopCamera();
-    await runSmartScan(rawCanvas, actualCrop, "camera");
+    await runSmartScan(rawCanvas, actualCrop);
   }
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -803,19 +722,95 @@ export function CameraOcrScanner({
     if (!file) return;
 
     stopCamera();
+    clearPhotoCropper();
     setError(null);
+    setScanConfirmed(null);
     setCropPreviewUrl(null);
+    setOcrSourceNote(null);
 
     const objectUrl = URL.createObjectURL(file);
 
     if (scanMode === "vin") {
-      // Open interactive registration touch-cropper so user isolates ONLY the VIN line
-      clearPhotoCropper();
-      setPhotoCropUrl(objectUrl);
-      setCropBox({ x: 0.05, y: 0.41, w: 0.90, h: 0.18 });
-      setOcrStatus(
-        "Ruhsat açıldı: Şase kutusunu yalnızca şase numarasının üzerine sürükleyip \"Sadece Seçili Alanı Oku\"ya dokunun."
-      );
+      // Save URL only for optional manual cropper fallback if auto-read misses
+      setLastRuhsatUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return objectUrl;
+      });
+
+      setOcrBusy(true);
+      setOcrStatus("Ruhsat taranıyor...");
+
+      try {
+        let detectedVin: string | null = null;
+        let detectedPlate: string | null = null;
+
+        // 1) Primary (Option B): Server Vision AI on compressed full-page registration (RAM-only, never stored)
+        try {
+          const compressed = await compressImageToWebp(file, 1400, 0.82);
+          const fd = new FormData();
+          fd.append("file", compressed);
+          const res = await fetch("/api/ocr/ruhsat", {
+            method: "POST",
+            body: fd,
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              ok?: boolean;
+              vin?: string | null;
+              plate?: string | null;
+            };
+            if (data.ok) {
+              detectedVin = data.vin ?? null;
+              detectedPlate = data.plate ?? null;
+            }
+          }
+        } catch {
+          // Silent fallback to on-device OCR below (no error/quota message shown)
+        }
+
+        // 2) Silent fallback (Option A): Two-stage full-page on-device registration OCR
+        if (!detectedVin) {
+          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error("Görsel yüklenemedi."));
+            el.src = objectUrl;
+          });
+          const localHit = await runFullPageRegistrationOcr(img);
+          if (localHit.vin) detectedVin = localHit.vin;
+          if (!detectedPlate && localHit.plate) detectedPlate = localHit.plate;
+          if (localHit.previewDataUrl) {
+            setCropPreviewUrl(localHit.previewDataUrl);
+          }
+        }
+
+        if (detectedVin) {
+          setVinInput(detectedVin);
+        }
+        if (detectedPlate) {
+          setPlateInput(detectedPlate);
+        }
+
+        if (detectedVin || detectedPlate) {
+          commitAutoDetected({
+            kind: detectedVin ? "vin" : "plate",
+            value: (detectedVin ?? detectedPlate)!,
+            via: "Ruhsat Otomatik",
+            closeCamera: false,
+          });
+          if (detectedVin && detectedPlate) {
+            setOcrSourceNote(`Şase ve plaka (${detectedPlate}) otomatik dolduruldu.`);
+          }
+        } else {
+          setOcrStatus(
+            "Ruhsattan 17 haneli şase otomatik okunamadı. İsterseniz \"Şase Satırını Elle Seç\" ile işaretleyin veya aşağıdan yazın."
+          );
+        }
+      } catch {
+        setError("Ruhsat görseli okunamadı; tekrar deneyebilir veya elle girebilirsiniz.");
+      } finally {
+        setOcrBusy(false);
+      }
       return;
     }
 
@@ -827,7 +822,7 @@ export function CameraOcrScanner({
         el.onerror = () => reject(new Error("Görsel yüklenemedi."));
         el.src = objectUrl;
       });
-      await runSmartScan(img, null, "photo");
+      await runSmartScan(img, null);
     } catch {
       setError("Seçilen fotoğraf açılamadı.");
     } finally {
@@ -837,7 +832,7 @@ export function CameraOcrScanner({
 
   async function handleReadCroppedRegion() {
     if (!cropImgRef.current) return;
-    await runSmartScan(cropImgRef.current, cropBox, "photo");
+    await runSmartScan(cropImgRef.current, cropBox);
   }
 
   // Interactive Touch/Mouse Cropper Handlers
@@ -949,11 +944,11 @@ export function CameraOcrScanner({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-extrabold text-navy">
-            Kamera / Ruhsat / Barkod ile Araç Kabul
+            Ruhsat / Plaka ile Araç Kabul
           </h2>
           <p className="text-xs font-medium text-slate-muted">
-            Tek satır şase şeridiyle veya ruhsat fotoğrafından sadece şase
-            alanını seçerek okuyun; oturum açılınca ham veri silinir.
+            Kırpma yapmadan ruhsatın teknik sayfasını çekin; 17 haneli şase ve
+            plaka otomatik algılanır.
           </p>
         </div>
 
@@ -1125,21 +1120,6 @@ export function CameraOcrScanner({
               </span>
 
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={cycleSurfaceMode}
-                  title="Yüzey modu: Oto / Ön Cam / Ruhsat"
-                  className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold backdrop-blur transition ${
-                    surfaceMode === "windshield"
-                      ? "bg-electric text-white"
-                      : surfaceMode === "paper"
-                        ? "bg-white text-navy"
-                        : "bg-navy/85 text-white hover:bg-navy"
-                  }`}
-                >
-                  <SunMoon className="h-4 w-4" />
-                  {SURFACE_MODE_LABELS[surfaceMode]}
-                </button>
                 {torchSupported && (
                   <button
                     type="button"
@@ -1220,7 +1200,7 @@ export function CameraOcrScanner({
               <Camera className="h-8 w-8 text-electric" />
               <p className="max-w-md text-xs font-medium text-slate-300">
                 {scanMode === "vin"
-                  ? "En yüksek doğruluk için ruhsattan şase satırını seçin (önerilen); isterseniz canlı kamera veya barkod da kullanabilirsiniz."
+                  ? "Ruhsatın teknik bilgi sayfasını (Plaka / Şase No yüzü) kırpmadan çekin; 17 haneli şase ve plaka otomatik algılanır."
                   : "Aracın plakasını kameraya gösterin veya fotoğraftan okutun."}
               </p>
               <div className="flex flex-wrap justify-center gap-2.5">
@@ -1339,8 +1319,20 @@ export function CameraOcrScanner({
       )}
 
       {ocrStatus && !scanConfirmed && (
-        <div className="mt-3 rounded-xl border border-electric/20 bg-electric/5 px-4 py-2.5 text-xs font-semibold text-navy">
-          {ocrStatus}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-electric/20 bg-electric/5 px-4 py-2.5 text-xs font-semibold text-navy">
+          <span>{ocrStatus}</span>
+          {scanMode === "vin" && lastRuhsatUrl && !photoCropUrl && !ocrBusy && (
+            <button
+              type="button"
+              onClick={() => {
+                setPhotoCropUrl(lastRuhsatUrl);
+                setCropBox({ x: 0.05, y: 0.41, w: 0.9, h: 0.18 });
+              }}
+              className="shrink-0 rounded-lg border border-electric/40 bg-white px-3 py-1 text-[11px] font-extrabold text-electric hover:bg-electric/10"
+            >
+              Şase Satırını Elle Seç
+            </button>
+          )}
         </div>
       )}
 
@@ -1440,8 +1432,8 @@ export function CameraOcrScanner({
         >
           <ScanLine className="h-4 w-4" />
           {submitting
-            ? "Geçici İş Emri Açılıyor..."
-            : "Gizli İş Emri Oturumu Aç"}
+            ? "Bakım Kaydı Açılıyor..."
+            : "Yeni Bakım Kaydı Oluştur"}
         </button>
 
         {showDevHint && (

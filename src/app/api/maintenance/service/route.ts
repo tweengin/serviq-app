@@ -36,6 +36,7 @@ const serviceMaintenanceSchema = z.object({
   nextServiceKm: z.coerce.number().int().min(0).max(2000000).optional().nullable(),
   nextServiceDate: z.string().optional().nullable(),
   customerPhone: z.string().trim().optional().nullable(),
+  technicianId: z.string().trim().optional().nullable(),
   confirmKmWarning: z.boolean().optional().default(false),
 });
 
@@ -175,6 +176,25 @@ export async function POST(request: Request) {
       : null;
 
     const isPro = isServiceProActive(serviceCenter);
+
+    let resolvedTechnicianId: string | null = null;
+    let resolvedPerformedByName: string = user.fullName;
+
+    if (isPro && data.technicianId) {
+      const tech = await prisma.serviceTechnician.findFirst({
+        where: {
+          id: data.technicianId,
+          serviceCenterId: serviceCenter.id,
+          isActive: true,
+        },
+        select: { id: true, fullName: true },
+      });
+      if (tech) {
+        resolvedTechnicianId = tech.id;
+        resolvedPerformedByName = tech.fullName;
+      }
+    }
+
     const rawApprovalToken = randomBytes(24).toString("hex");
     const approvalTokenHash = hashSessionToken(rawApprovalToken);
     const approvalExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -190,6 +210,8 @@ export async function POST(request: Request) {
         data: {
           vehicleId: session.vehicle.id,
           serviceCenterId: serviceCenter.id,
+          technicianId: resolvedTechnicianId,
+          performedByName: resolvedPerformedByName,
           workOrderSessionId: session.id,
           categoryId: category?.id ?? null,
           source: RecordSource.SERVICE_VERIFIED,

@@ -1001,3 +1001,158 @@ export function buildOptimizedOcrJpeg(
 
   return { base64, dataUrl, width: targetW, height: targetH };
 }
+
+/**
+ * Two-stage on-device full-page Turkish registration OCR (light background, NO invert):
+ *  - Stage 1: Scans the full resized registration page (PSM.SPARSE_TEXT) to find VIN & Plate.
+ *  - Stage 2: If no ISO-valid 17-char VIN is found, locates anchor words (SASE / SASI / VIN / (E))
+ *    using Tesseract bbox coordinates, crops that horizontal band automatically, cleans table
+ *    grid lines with isolateVinCellBand, and re-reads with strict VIN whitelist (SINGLE_LINE).
+ */
+export async function runFullPageRegistrationOcr(
+  source: HTMLImageElement | HTMLCanvasElement
+): Promise<{ vin?: string; plate?: string; previewDataUrl?: string }> {
+  const srcW =
+    source instanceof HTMLImageElement
+      ? source.naturalWidth || source.width
+      : source.width;
+  const srcH =
+    source instanceof HTMLImageElement
+      ? source.naturalHeight || source.height
+      : source.height;
+
+  if (!srcW || !srcH) return {};
+
+  const maxDim = 1600;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const fullCanvas = document.createElement("canvas");
+  fullCanvas.width = Math.max(1, Math.round(srcW * scale));
+  fullCanvas.height = Math.max(1, Math.round(srcH * scale));
+  const fCtx = fullCanvas.getContext("2d");
+  if (!fCtx) return {};
+
+  fCtx.fillStyle = "#FFFFFF";
+  fCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+  fCtx.drawImage(source, 0, 0, fullCanvas.width, fullCanvas.height);
+
+  // Subtle light-paper grayscale + contrast boost (NO invert)
+  const imgData = fCtx.getImageData(0, 0, fullCanvas.width, fullCanvas.height);
+  const d = imgData.data;
+  let minL = 255;
+  let maxL = 0;
+  for (let i = 0; i < d.length; i += 16) {
+    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    if (lum < minL) minL = lum;
+    if (lum > maxL) maxL = lum;
+  }
+  const span = Math.max(30, maxL - minL);
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const norm = Math.max(0, Math.min(255, Math.round(((lum - minL) / span) * 255)));
+    d[i] = norm;
+    d[i + 1] = norm;
+    d[i + 2] = norm;
+  }
+  fCtx.putImageData(imgData, 0, 0);
+
+  const { createWorker, PSM } = await import("tesseract.js");
+  const worker = await createWorker("eng");
+  try {
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+    });
+
+    const stage1 = await worker.recognize(fullCanvas);
+    let best = extractBestVinAndPlate(stage1.data.text, "auto");
+
+    if (best.vin && passesIso3779CheckDigit(best.vin)) {
+      return {
+        vin: best.vin,
+        plate: best.plate,
+        previewDataUrl: fullCanvas.toDataURL("image/jpeg", 0.7),
+      };
+    }
+
+    // Stage 2: Locate anchor word bbox (SASE / SASI / VIN / CHASSIS / (E)) and auto-zoom that line
+    const words = (
+      stage1.data as unknown as {
+        words?: Array<{
+          text: string;
+          bbox: { x0: number; y0: number; x1: number; y1: number };
+        }>;
+      }
+    ).words ?? [];
+
+    const anchorWord = words.find((w) => {
+      const cleaned = w.text
+        .toUpperCase()
+        .replace(/[İ]/g, "I")
+        .replace(/[Ş]/g, "S")
+        .replace(/[^A-Z0-9()]/g, "");
+      return (
+        cleaned.includes("SASE") ||
+        cleaned.includes("SASI") ||
+        cleaned === "VIN" ||
+        cleaned.includes("CHASSIS") ||
+        cleaned === "(E)"
+      );
+    });
+
+    const candidateBoxes: ScanGuideBox[] = [];
+    if (anchorWord) {
+      const lineH = Math.max(18, anchorWord.bbox.y1 - anchorWord.bbox.y0);
+      const cropY = Math.max(0, (anchorWord.bbox.y0 - lineH * 1.1) / fullCanvas.height);
+      const cropH = Math.min(1 - cropY, (lineH * 3.4) / fullCanvas.height);
+      const cropX = Math.max(0, (anchorWord.bbox.x0 - fullCanvas.width * 0.05) / fullCanvas.width);
+      candidateBoxes.push({
+        x: cropX,
+        y: cropY,
+        w: Math.max(0.4, 1 - cropX),
+        h: Math.max(0.08, cropH),
+      });
+    }
+
+    // Also probe horizontal middle bands typical for Turkish registration certificates
+    if (!anchorWord) {
+      candidateBoxes.push(
+        { x: 0.02, y: 0.32, w: 0.96, h: 0.16 },
+        { x: 0.02, y: 0.44, w: 0.96, h: 0.16 },
+        { x: 0.02, y: 0.56, w: 0.96, h: 0.16 }
+      );
+    }
+
+    let previewUrl: string | undefined;
+    await worker.setParameters({
+      tessedit_char_whitelist: VIN_TESSERACT_WHITELIST,
+      tessedit_pageseg_mode: PSM.SINGLE_LINE,
+    });
+
+    for (const box of candidateBoxes) {
+      const { adaptiveCanvas, contrastCanvas, previewDataUrl } =
+        buildPreprocessedOcrCanvases(fullCanvas, box, "vin");
+      const passA = await worker.recognize(adaptiveCanvas);
+      const candA = extractBestVinAndPlate(passA.data.text, "vin");
+      if (candA.vin && (!best.vin || candA.vinScore > best.vinScore)) {
+        best = { ...best, vin: candA.vin, vinScore: candA.vinScore };
+        previewUrl = previewDataUrl;
+      }
+      if (best.vin && passesIso3779CheckDigit(best.vin)) break;
+
+      const passB = await worker.recognize(contrastCanvas);
+      const candB = extractBestVinAndPlate(passB.data.text, "vin");
+      if (candB.vin && (!best.vin || candB.vinScore > best.vinScore)) {
+        best = { ...best, vin: candB.vin, vinScore: candB.vinScore };
+        previewUrl = previewDataUrl;
+      }
+      if (best.vin && passesIso3779CheckDigit(best.vin)) break;
+    }
+
+    return {
+      vin: best.vin,
+      plate: best.plate,
+      previewDataUrl: previewUrl ?? undefined,
+    };
+  } finally {
+    await worker.terminate();
+  }
+}
